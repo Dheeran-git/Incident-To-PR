@@ -18,7 +18,7 @@ import os
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import yaml
@@ -71,7 +71,7 @@ def _tree_sha(files: dict[str, str]) -> str:
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 class World:
@@ -106,7 +106,7 @@ class World:
         try:
             doc = yaml.safe_load(self.live_files()[f"deploy/online-boutique/{service}.yaml"])
             return int(doc["spec"]["replicas"])
-        except Exception:
+        except Exception:  # noqa: BLE001 - a manifest the simulator cannot parse counts as one replica
             return 1
 
     def live_files(self) -> dict[str, str]:

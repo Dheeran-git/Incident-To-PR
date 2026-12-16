@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from app import database
 from app.services import workflow
 from simulator.main import world
@@ -275,7 +274,6 @@ def test_session_model_is_simulation_only_validated_and_never_echoed(api, overri
     from app.services import workflow as wf
     bad = api.put("/api/v1/configuration/model", json={"model": "openai/sim-stub", "api_key": "x"})
     assert bad.status_code == 422
-    import os
     unreachable = api.put("/api/v1/configuration/model", json={"model": "anthropic/claude-haiku-5-5", "api_key": "not-a-real-key-123"})
     assert unreachable.status_code == 422 and wf.session_model == {}
     assert "not-a-real-key-123" not in unreachable.text
