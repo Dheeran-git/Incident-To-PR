@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { put } from "../lib/api";
 
 type Props = { onComplete: () => void };
@@ -11,12 +11,11 @@ export function FirstRunSetup({ onComplete }: Props) {
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [privateKey, setPrivateKey] = useState("");
-  const [publicUrl, setPublicUrl] = useState("");
+  // Mounted only after a client-side fetch, so window is always available here.
+  const [publicUrl, setPublicUrl] = useState(() => window.location.origin);
   const [setupToken, setSetupToken] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => { setPublicUrl(window.location.origin); }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(""); setBusy(true);
