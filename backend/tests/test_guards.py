@@ -298,3 +298,28 @@ def test_connection_settings_are_validated_saved_and_never_echo_secrets(api):
     snapshot = api.get("/api/v1/configuration/connections")
     assert snapshot.json()["prometheus_url"] == env["PROMETHEUS_URL"] and "dashboard-key-123" not in snapshot.text
     assert workflow.active_model()[1] == "dashboard-key-123"
+
+
+def test_connection_snapshot_reports_instance_github_app_secrets(api):
+    from app.connection_settings import save_connections
+    before = api.get("/api/v1/configuration/connections").json()
+    assert before["github_app_client_secret_configured"] is False
+    save_connections({"github_app_client_secret": "instance-secret-123"}, instance=True)
+    after = api.get("/api/v1/configuration/connections")
+    assert after.status_code == 200, after.text
+    assert after.json()["github_app_client_secret_configured"] is True and "instance-secret-123" not in after.text
+
+
+def test_fallback_model_inherits_the_dashboard_saved_key(api, override):
+    """A fallback without its own key uses the active (dashboard) key, not the environment one."""
+    from app.connection_settings import save_connections
+    env = __import__("os").environ
+    save_connections({"llm_model": "openai/primary", "llm_api_key": "dashboard-key-123",
+                      "llm_api_base": "http://127.0.0.1:9/v1"})
+    override(llm_api_key="", llm_timeout_seconds=2, llm_fallback_model="openai/fallback",
+             llm_fallback_api_base=env["LLM_API_BASE"])
+    inject_fault("shippingservice", "capacity")
+    incident = analyze(api, "shippingservice")
+    assert incident["status"] == "awaiting_review", incident.get("failure")
+    events = api.get(f"/api/v1/incidents/{incident['id']}").json()["events"]
+    assert any(e["event_type"] == "llm.response" and e["details"]["fallback"] for e in events)

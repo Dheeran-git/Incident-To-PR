@@ -137,10 +137,10 @@ async def _model_json(system: str, user: str, incident_id: str, stage: str) -> d
             "input_sha256": hashlib.sha256(user.encode("utf-8")).hexdigest()})
         raise WorkflowUnavailable("Model request blocked because repository or incident context matched a credential pattern")
     attempts = [(llm_model, llm_api_key, llm_api_base)]
-    if not session_model and settings.llm_fallback_model and settings.llm_fallback_model != settings.llm_model:
+    if not session_model and settings.llm_fallback_model and settings.llm_fallback_model != llm_model:
         attempts.append((settings.llm_fallback_model,
-                         settings.llm_fallback_api_key or settings.llm_api_key,
-                         settings.llm_fallback_api_base or settings.llm_api_base))
+                         settings.llm_fallback_api_key or llm_api_key,
+                         settings.llm_fallback_api_base or llm_api_base))
     result = None
     for model, api_key, api_base in attempts:
         kwargs["model"] = model

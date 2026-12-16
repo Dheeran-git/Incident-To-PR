@@ -136,9 +136,11 @@ def connection_settings_snapshot(*, instance: bool = False) -> dict[str, str | b
     secret_fallbacks = {"llm_api_key": settings.llm_api_key,
                         "llm_fallback_api_key": settings.llm_fallback_api_key,
                         "argocd_token": settings.argocd_token,
-                        "alertmanager_webhook_token": settings.alertmanager_webhook_token,
-                        "github_app_client_secret": settings.github_app_client_secret,
-                        "github_app_private_key": ""}
+                        "alertmanager_webhook_token": settings.alertmanager_webhook_token}
     result.update({f"{name}_configured": connection_is_set(name, fallback, instance=instance)
                    for name, fallback in secret_fallbacks.items()})
+    # GitHub App credentials are saved once for the whole instance, never per account.
+    instance_secrets = {"github_app_client_secret": settings.github_app_client_secret, "github_app_private_key": ""}
+    result.update({f"{name}_configured": connection_is_set(name, fallback, instance=True)
+                   for name, fallback in instance_secrets.items()})
     return result
