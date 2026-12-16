@@ -250,10 +250,10 @@ async def update_connection_configuration(payload: ConnectionSettingsUpdate) -> 
               "loki_url": payload.loki_url.strip().rstrip("/"),
               "argocd_url": payload.argocd_url.strip().rstrip("/"),
               "argocd_application": payload.argocd_application.strip()}
-    for name in ("prometheus_url", "loki_url", "argocd_url", "api_base"):
+    for name in ("prometheus_url", "loki_url", "argocd_url", "llm_api_base"):
         value = values[name]
         if value and (urlsplit(value).scheme not in {"http", "https"} or not urlsplit(value).netloc):
-            raise HTTPException(422, f"{name} must be an http:// or https:// URL")
+            raise HTTPException(422, f"{name.removeprefix('llm_')} must be an http:// or https:// URL")
     existing_key = connection_value("llm_api_key", settings.llm_api_key)
     if payload.api_key.strip():
         values["llm_api_key"] = payload.api_key.strip()
@@ -572,7 +572,7 @@ async def disconnect_github() -> dict[str, bool]:
 
 @app.put("/api/v1/configuration/monitoring")
 async def configure_monitoring(payload: MonitorConfigUpdate) -> dict[str, Any]:
-    if payload.enabled and not _connection("prometheus_url", settings.prometheus_url):
+    if payload.enabled and not connection_value("prometheus_url", settings.prometheus_url):
         raise HTTPException(409, "Configure Prometheus before enabling automatic monitoring")
     if payload.enabled and _dashboard_auth_required() and not (
             github_installation_id() and repository_config()["code_repository"]):
