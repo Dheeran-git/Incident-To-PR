@@ -380,7 +380,7 @@ async def get_configuration() -> dict[str, Any]:
 async def set_session_model(payload: SessionModelUpdate) -> dict[str, Any]:
     """Simulation lab only: use a real model for this process's lifetime. The key is kept in memory only."""
     if not settings.simulation:
-        raise HTTPException(403, "Outside the simulation lab the model key is configured in .env, never through the browser")
+        raise HTTPException(403, "Outside the simulation lab the model is saved under Connections & policy, not as a session model")
     model, api_key = payload.model.strip(), payload.api_key.strip()
     try:
         await workflow.check_model(model, api_key)
