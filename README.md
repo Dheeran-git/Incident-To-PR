@@ -151,7 +151,7 @@ python scripts/evaluate.py --quick          # decision matrix only
 
 ```bash
 .venv/bin/pip install -r backend/requirements-lock.txt -r backend/requirements-dev.txt
-cd backend && ../.venv/bin/python -m pytest -q             # 141 tests, about 1 minute
+cd backend && ../.venv/bin/python -m pytest -q             # 143 tests, about 1 minute
 cd frontend && npm ci && npm run typecheck && npm run build
 node frontend/e2e/smoke.mjs                                 # browser flow; needs the simulation lab running and Playwright
 ```
