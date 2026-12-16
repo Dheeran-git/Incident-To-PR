@@ -1,8 +1,8 @@
 # Incident-to-PR
 
-> **Status (9 Dec 2026):** Docker Desktop and the `kind-incident-to-pr` cluster are running. The real Online Boutique, Prometheus, Loki, Alloy, Grafana, and Argo CD workloads are installed and their pods are running. The connected dashboard/API has not yet been deployed: GitHub App credentials, a model API key, and a GitOps repository are not configured in this local environment. No real repository analysis, PR, or repair result is claimed. The API's Kubernetes observer is namespace-scoped and has no workload-write or Secret-read permissions. The separate portable profile remains simulation-only. Several research-plan exit criteria for Phases 1–9 are **not** met (see the phase audit below).
+> **Status:** No real repository analysis, PR, or repair result is claimed. On one contributor's machine (9 Dec 2026) `scripts/lab-up.ps1` brought up the `kind-incident-to-pr` cluster with Online Boutique, Prometheus, Loki, Alloy, Grafana, and Argo CD running; that describes that machine, not a fresh clone. The connected dashboard/API has not been deployed against it: no GitHub App credentials, model API key, or GitOps repository were configured. The API's Kubernetes observer is namespace-scoped and has no workload-write or Secret-read permissions. The separate portable profile remains simulation-only. Several research-plan exit criteria for Phases 1–9 are **not** met (see the phase audit below).
 
-> **Update (16 Dec 2026):** A regression from the connected-profile change is fixed: proposals keep their target branch (opening a PR works again), saving connection settings no longer fails, and the simulator reports the Argo CD source and sync time that verification requires. CI is green, and the simulation lab was run end to end from report to verified recovery. The connected profile's GitHub App sign-in, real model and real Argo CD paths were not exercised in this revision.
+> **Update (16 Dec 2026):** A regression from the connected-profile change is fixed: proposals keep their target branch (opening a PR works again), saving connection settings no longer fails, and the simulator reports the Argo CD source and sync time that verification requires. CI is green, and the simulation lab was run end to end from report to verified recovery, both as local processes and as the two Docker images run directly with the sandbox configuration. The `kind` scripts themselves, and the connected profile's GitHub App sign-in, real model and real Argo CD paths, were not exercised in this revision.
 
 This README describes both the implemented system and the remaining setup needed for a cloneable live run. The application never merges a PR and never writes to Kubernetes. It proposes; the policy gate decides; human review and repository branch protection control merge; Argo CD reconciles only after merge.
 
@@ -14,6 +14,8 @@ This README describes both the implemented system and the remaining setup needed
 | Portable Kubernetes sandbox | The same simulation as workloads in a dedicated `kind` cluster. | [`scripts/k8s-sandbox-up.ps1`](#portable-kubernetes-sandbox) |
 | Connected Kubernetes profile | API and dashboard inside the real lab cluster; real GitHub App, model provider, Prometheus, Loki and Argo CD. | [`scripts/k8s-connected-up.ps1`](#run-the-connected-kubernetes-profile) |
 | Local processes against the lab cluster | API and dashboard on the host, port-forwarded to the lab cluster. | [`scripts/dev.ps1`](#run-it-on-this-machine-or-a-fresh-clone) |
+
+**If you cannot run the PowerShell scripts** (they need PowerShell 7.6+, Docker Desktop, `kind`, `kubectl`, and for `lab-up.ps1` also Helm), use the first row. `scripts/sim.py` needs only Python 3.11+ and Node.js 22+, runs on Windows, macOS and Linux, and exercises the same workflow and dashboard as the sandbox. Only the connected profile, which talks to a real cluster and real GitHub, has no script-free equivalent.
 
 Related documents: [`docs/DEMO.md`](docs/DEMO.md) (walkthrough), [`lab/README.md`](lab/README.md) (lab directory), [`results/partial-results.md`](results/partial-results.md) (latest generated report).
 
@@ -27,6 +29,7 @@ This remains the optional **simulation profile**. It exercises the interface and
 
 - Windows 11 with virtualization enabled and [Docker Desktop installed and running in Linux-container mode](https://docs.docker.com/desktop/setup/install/windows-install/). The install guide describes the supported WSL 2 backend and per-user install.
 - PowerShell 7.6+, Docker Engine, `kind`, and `kubectl` on `PATH`. Install `kind` using its [official quick start](https://kind.sigs.k8s.io/docs/user/quick-start) and `kubectl` using the [official Windows instructions](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/). The expected versions are listed below under **Local components**.
+- To keep the tools out of the system `PATH`, put `kind.exe` and `helm.exe` in a `.tools\bin` folder at the repository root. The scripts search it first, and `.tools/` is git-ignored. A portable PowerShell 7 unpacked anywhere (for example `.tools\pwsh`) can run the scripts with `pwsh.exe -File scripts\<name>.ps1`. Set `KUBECONFIG` to a file under the ignored `.local\` folder before running a script if you do not want `kind` to add its context to `~/.kube/config`.
 - Internet access for the initial Kubernetes node image and locked Python/npm dependencies.
 - Keep enough Docker Desktop resources available for one Kubernetes control-plane node and three application pods; 4 CPU cores and 8 GB memory are a practical starting point.
 
