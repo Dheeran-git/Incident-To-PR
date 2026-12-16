@@ -30,6 +30,7 @@ export function ConnectionSettingsCard({ configuration, run }: {
     catch (e) { setError(e instanceof Error ? e.message : "Could not load connection settings"); }
     finally { setLoading(false); }
   };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- first load of a polled API; setState runs after the request resolves. Replaced by the event stream in M9.
   useEffect(() => { void load(); }, []);
 
   const submit = async (event: FormEvent) => {
@@ -71,7 +72,7 @@ export function ConnectionSettingsCard({ configuration, run }: {
         <label>Application name<input value={value.argocd_application || "online-boutique"} onChange={e => setValue({ ...value, argocd_application: e.target.value })} /></label>
         <label>Read-only token<input type="password" value={argoToken} onChange={e => setArgoToken(e.target.value)} autoComplete="new-password" placeholder={value.argocd_token_configured ? "Saved securely · leave blank to keep" : "Optional if Kubernetes RBAC can read the Application"} /></label>
       </div>
-      <div className="connection-section"><h3>Alertmanager intake</h3><p className="fine">Use the token in the <code>X-Alertmanager-Token</code> header. Remote alerts must include this account's GitHub login as the <code>dashboard_owner</code> label.</p>
+      <div className="connection-section"><h3>Alertmanager intake</h3><p className="fine">Use the token in the <code>X-Alertmanager-Token</code> header. Remote alerts must include this account&apos;s GitHub login as the <code>dashboard_owner</code> label.</p>
         <label>Webhook token<input type="password" value={alertmanagerToken} onChange={e => setAlertmanagerToken(e.target.value)} autoComplete="new-password" placeholder={value.alertmanager_webhook_token_configured ? "Saved securely · leave blank to keep" : "Optional shared secret for alert intake"} /></label>
       </div>
       <div className="connection-section"><h3>GitHub App sign-in</h3>

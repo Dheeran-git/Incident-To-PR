@@ -41,8 +41,8 @@ export default function Home() {
   const [reporting, setReporting] = useState(false);
   const [service, setService] = useState("");
   const [summary, setSummary] = useState("");
+  // Every setSelected call below also updates this ref, so it never needs syncing during render.
   const selectedRef = useRef("");
-  selectedRef.current = selected;
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) { setDetail(null); return; }
@@ -74,6 +74,7 @@ export default function Home() {
 
   const analyzing = incidents.some(i => i.status === "analyzing");
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- first load of a polled API; setState runs after the request resolves. Replaced by the event stream in M9.
     void refresh();
     const timer = window.setInterval(() => void refresh(), analyzing ? 1500 : 5000);
     return () => window.clearInterval(timer);
@@ -126,6 +127,7 @@ export default function Home() {
       <p className="eyebrow">Incident-to-PR</p>
       <h1>Sign in to continue</h1>
       <p className="muted">Sign in with GitHub to establish your identity. The operator may restrict access with an account allowlist; repository access is separately limited by the GitHub App installation you choose.</p>
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- an API route that redirects to GitHub; it needs a full navigation, not a client-side Link. */}
       {authSession.oauth_ready ? <a className="btn primary" href="/api/v1/auth/github/start">Continue with GitHub<Icon name="arrow" size={16} /></a>
         : <p className="callout warn">Sign-in is not ready. Complete the first-run GitHub App setup. Remote deployments must use an HTTPS public URL.</p>}
     </section>

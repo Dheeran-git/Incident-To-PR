@@ -21,6 +21,7 @@ export function SimLab({ busy, run, configuration }: { busy: boolean; configurat
     try { setState(await api<SimState>("/sim/state")); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Simulator unavailable"); }
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- first load of a polled API; setState runs after the request resolves. Replaced by the event stream in M9.
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 3000); return () => window.clearInterval(timer); }, [load]);
 
   const act = (message: string, operation: () => Promise<unknown>) => run(message, async () => { await operation(); await load(); });

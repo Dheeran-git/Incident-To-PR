@@ -49,6 +49,7 @@ export function Setup({ configuration, integrations, policy, busy, run }: Props)
   }, [configuration]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the repository list when GitHub is disconnected; the list itself is loaded below.
     if (!configuration?.github_connected) { setGithubRepos([]); setRepoListError(""); return; }
     let current = true;
     setRepoListLoading(true);
@@ -68,6 +69,7 @@ export function Setup({ configuration, integrations, policy, busy, run }: Props)
         infra_context_files: pathList(infraFiles), infra_allowed_paths: pathList(infraPaths),
       }));
   };
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- an API route that redirects to GitHub, not a Next.js page.
   const connectGitHub = () => { window.location.assign("/api/v1/github/connect"); };
   const disconnectGitHub = () => void run("GitHub disconnected from this dashboard.", () => api("/api/v1/github/connection", { method: "DELETE" }));
   const refreshRepositories = () => {

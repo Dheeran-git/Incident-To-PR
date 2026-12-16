@@ -1,0 +1,43 @@
+# Decision log
+
+Every change to scope, thresholds, fault definitions or the order of work in [`PLAN.md`](PLAN.md) is recorded here. An entry is **Approved** only when the owner has agreed to it; **Proposed** entries are not binding yet.
+
+## Decisions from the plan (Section 2)
+
+| ID | Date | Status | Decision |
+|---|---|---|---|
+| D-101 | 16 Dec 2026 | Approved | Keep the single-repository layout. |
+| D-102 | 16 Dec 2026 | Approved | The application never merges. In evaluation, a separate harness identity approves and merges through its own credentials. |
+| D-103 | 16 Dec 2026 | Approved | Infrastructure fixes are typed actions, not free YAML rewrites. |
+| D-104 | 16 Dec 2026 | Approved | Policy lives in a versioned `policy/policy.yaml`, enforced in code, on a protected path. |
+| D-105 | 16 Dec 2026 | Approved | Faults are injected as Git commits to the fork. Chaos Mesh is used only for benign controls. |
+| D-106 | 16 Dec 2026 | Approved | Ground truth and hidden tests live in a private repository the application's GitHub App is never installed on. |
+| D-107 | 16 Dec 2026 | Approved | Primary model: a Claude model through the owner's API key, via LiteLLM. Open-weight models are the comparison arm, not an in-run fallback. |
+| D-108 | 16 Dec 2026 | Approved | Add Python equivalents for every PowerShell script. |
+| D-109 | 16 Dec 2026 | Approved | Generalisation is tested on at least two more applications (M12). |
+| D-110 | 16 Dec 2026 | Approved | Spend caps are enforced in code: per incident, per day and per evaluation. A breached cap halts the run. |
+| D-111 | 16 Dec 2026 | Approved | Model identifiers are pinned per evaluation batch and recorded with the date. The judge model is from a different provider than the model under test. |
+
+## Revision 2.1 amendments (Section 10)
+
+| ID | Date | Status | Amendment | Decision |
+|---|---|---|---|---|
+| D-112 | 16 Dec 2026 | Approved | A1 | M1 adds a `scaled_to_zero` monitor signal with a per-service allowlist (empty by default), then uses automatic detection. |
+| D-113 | 16 Dec 2026 | Approved | A2 | Planning estimate is at least 25 minutes per run, over 100 hours for 266 runs. The 15-minute verification floor stays. M1 measures the real figure. |
+| D-114 | 16 Dec 2026 | Approved | A3 | M4 and M5 are split: M4a (infrastructure faults, F14, controls), M5a (image build), M4b (code faults), M5b (rest of M5). For faults that pass through an image build, clocks start when Argo CD reports the faulty revision synced. |
+| D-115 | 16 Dec 2026 | Approved | A4 | M2 first adds read-only `GitHubClient` history methods. `set_env` and `set_image_tag` check the last 20 commits of the manifest. `revert_commit` moves to M7. |
+| D-116 | 16 Dec 2026 | Approved | A5 | `set_netpol_rule` and F04 move to M4a and are done last. NetworkPolicy objects are added to the fork's baseline. The Deployment-only check becomes per action. F04 is descoped by log entry if no enforcing CNI fits in memory. |
+| D-117 | 16 Dec 2026 | Approved | A6 | M1 uses a cheap-tier Claude model. Provisional caps: 300,000 tokens per incident and 3,000,000 per day. **The API key is not used until the owner confirms the caps.** |
+| D-118 | 16 Dec 2026 | Approved | A7 | M3's completion checks keep the healthy-run and benign-control checks and add a failed-probe test. "Every fault detected" moves to M4a and M4b: all 5 trials within 90 seconds, reporting the median and the maximum. |
+| D-119 | 16 Dec 2026 | Approved | A8 | A separate harness GitHub account is on the fork ruleset's bypass list; the application's App is not. Faults, resets and merges go through that account. `setup-fork.py --pin` force-pushes once, before the ruleset is switched on. |
+| D-120 | 16 Dec 2026 | Approved | A9 | An evaluation mode, off by default, lets a bearer token act as the `harness` approver on the review endpoints only, restricted to allowlisted repositories and written to the audit trail. |
+| D-121 | 16 Dec 2026 | Approved | A10 | This log is seeded with D-101 to D-111 and one entry per amendment. |
+| D-122 | 16 Dec 2026 | Approved | Rulings table | Archive README sections 1 to 10; `bootstrap --no-lab` for CI; zero ruff, eslint and non-strict mypy errors in M0, with strict mypy on new modules from M2 and on all of `backend/app` by M13; "5 per fault" cycles through variants; no licence file until all contributors agree; `uv run` everywhere; revised order of work. |
+
+## Proposed during M0 (awaiting the owner)
+
+| ID | Date | Status | Proposal | Reason |
+|---|---|---|---|---|
+| D-123 | 16 Dec 2026 | Proposed | Keep prettier at the manual pre-commit stage; do not format existing files yet. | M0 lists prettier, but the lint ruling in D-122 sets no bar for it. `prettier --check` reports 54 existing files (17 dashboard source files, 37 YAML and JSON files). Formatting them all rewrites most dashboard lines, which conflicts with "do not restructure" and hides real changes in review. The owner should choose: format everything in one dedicated commit, or leave prettier out. |
+| D-124 | 16 Dec 2026 | Proposed | Accept 21 per-line lint suppressions, each with a stated reason. | 14 `BLE001` (deliberate fail-closed `except Exception` around external reads), 1 `TRY004` (pydantic turns `ValueError` into a 422; `TypeError` would be a 500), 4 `react-hooks/set-state-in-effect` (the dashboard's polling loads, replaced by the event stream in M9), 2 Next.js navigation rules (links to API routes that redirect to GitHub). No rule is disabled globally and no file is excluded. Narrowing the catches or rewriting the polling would change behaviour, which is outside M0. |
+| D-125 | 16 Dec 2026 | Proposed | CI is one job on an Ubuntu and Windows matrix, driven by `scripts/tasks.py`, replacing the separate `backend` and `frontend` jobs. | Needed for the M0 completion check. Any branch-protection rule that names the old job names must be updated. `main` is not protected today. |
