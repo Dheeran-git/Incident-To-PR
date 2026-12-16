@@ -33,6 +33,7 @@ class IncidentState(TypedDict, total=False):
     engineer_summary: str
     rollback_plan: str
     repository: str
+    base_branch: str
     policy: dict[str, Any]
     workflow_error: str | None
 

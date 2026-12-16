@@ -63,4 +63,4 @@ def test_client_validates_inputs_and_reports_missing_files():
 def test_client_requires_a_token(override):
     override(github_token="")
     with pytest.raises(GitHubError, match="GITHUB_TOKEN"):
-        GitHubClient()
+        run(GitHubClient().get_repository(REPO))
