@@ -2,53 +2,26 @@
 
 > **Status (9 Dec 2026):** Docker Desktop and the `kind-incident-to-pr` cluster are running. The real Online Boutique, Prometheus, Loki, Alloy, Grafana, and Argo CD workloads are installed and their pods are running. The connected dashboard/API has not yet been deployed: GitHub App credentials, a model API key, and a GitOps repository are not configured in this local environment. No real repository analysis, PR, or repair result is claimed. The API's Kubernetes observer is namespace-scoped and has no workload-write or Secret-read permissions. The separate portable profile remains simulation-only. Several research-plan exit criteria for Phases 1–9 are **not** met (see the phase audit below).
 
+> **Update (16 Dec 2026):** A regression from the connected-profile change is fixed: proposals keep their target branch (opening a PR works again), saving connection settings no longer fails, and the simulator reports the Argo CD source and sync time that verification requires. CI is green, and the simulation lab was run end to end from report to verified recovery. The connected profile's GitHub App sign-in, real model and real Argo CD paths were not exercised in this revision.
+
 This README describes both the implemented system and the remaining setup needed for a cloneable live run. The application never merges a PR and never writes to Kubernetes. It proposes; the policy gate decides; human review and repository branch protection control merge; Argo CD reconciles only after merge.
+
+## Ways to run it
+
+| Profile | What it uses | Start with |
+|---|---|---|
+| Simulation on the host | Local processes, synthetic telemetry, in-memory GitHub/Argo CD, stub or real model. No cluster or credentials. | [`python scripts/sim.py`](#run-the-simulator-directly-on-the-host) |
+| Portable Kubernetes sandbox | The same simulation as workloads in a dedicated `kind` cluster. | [`scripts/k8s-sandbox-up.ps1`](#portable-kubernetes-sandbox) |
+| Connected Kubernetes profile | API and dashboard inside the real lab cluster; real GitHub App, model provider, Prometheus, Loki and Argo CD. | [`scripts/k8s-connected-up.ps1`](#run-the-connected-kubernetes-profile) |
+| Local processes against the lab cluster | API and dashboard on the host, port-forwarded to the lab cluster. | [`scripts/dev.ps1`](#run-it-on-this-machine-or-a-fresh-clone) |
+
+Related documents: [`docs/DEMO.md`](docs/DEMO.md) (walkthrough), [`lab/README.md`](lab/README.md) (lab directory), [`results/partial-results.md`](results/partial-results.md) (latest generated report).
 
 ## Portable Kubernetes sandbox
 
 The portable profile runs the web UI, API, and simulation services as Kubernetes workloads in a dedicated local [`kind`](https://kind.sigs.k8s.io/) cluster. Docker Desktop supplies the local container engine that `kind` uses to run its Kubernetes nodes. You do not need to copy a `.env` file, model key, GitHub token, or existing cluster to another PC.
 
 This remains the optional **simulation profile**. It exercises the interface and workflow using synthetic telemetry and the in-cluster GitHub/Argo simulator. It does not exercise a developer's real GitHub repository or run that repository's test suite.
-
-## Connect the dashboard and external services
-
-The dashboard owns the day-to-day connection setup. The operator starts the app, then each developer signs in with GitHub, authorizes the GitHub App for selected repositories, and saves their model provider and runtime endpoints in **Connections & policy**. GitHub OAuth credentials and the App private key are entered once on the first-run screen before sign-in is available. Secret values are encrypted before storage, are never returned by the API, and are kept with the persistent database.
-
-### One-time GitHub App setup
-
-Create a GitHub App and request **Metadata: read**, **Contents: read/write**, **Pull requests: read/write**, **Checks: read**, and **Commit statuses: read**. The app creates a branch and PR after human approval; it never merges or writes to Kubernetes. Open the dashboard's setup screen and provide the App ID, slug, OAuth client ID/secret, downloaded private key PEM, and the dashboard's public origin. Set the GitHub App OAuth callback URL to `<dashboard-origin>/api/v1/auth/github/callback` and its setup URL to `<dashboard-origin>/api/v1/github/callback`.
-
-On a local loopback deployment, first-run setup is available from localhost without a bootstrap token. A remotely reachable deployment must set the operator-only `DASHBOARD_SETUP_TOKEN` in the API's secret store before initial setup. Remote origins must use HTTPS. The setup screen compares the browser origin with the entered public origin and validates the PEM before saving. After setup, first-run changes lock; do not expose the bootstrap token as a normal user credential.
-
-Each developer signs in, chooses **Connect GitHub**, and installs the App only on repositories they want to grant it access to. The dashboard checks which installations and repositories that signed-in user can access, then scopes API calls to the selected repository. The short-lived OAuth identity token is encrypted in the account's settings and is not returned to the browser. Use GitHub branch protection or rulesets to require CI checks and reviewer approval. Repository workflows execute tests; the dashboard reads check runs and commit statuses on the PR's current head revision and fails closed if results are missing, pending, or failing.
-
-### Per-account provider and runtime settings
-
-In **Connections & policy → Provider and runtime access**, enter:
-
-- A LiteLLM model ID and API key (and optional API base URL). The app makes a short validation request before saving. Analysis sends incident details, selected source context, and relevant telemetry to that provider.
-- Prometheus and Loki URLs reachable **from the API container/pod**, not from the developer's browser. In Kubernetes, use service DNS names. The app only queries these integrations for evidence.
-- Optional Argo CD URL, application name, and a read-only token. In the connected kind profile, the API instead uses its namespace-limited Kubernetes permission to read the Application. Never supply an Argo CD token with sync or write permissions.
-- Optional per-account Alertmanager webhook token. Send it in `X-Alertmanager-Token`; include the signed-in GitHub login in each remote alert's `dashboard_owner` label.
-
-Secrets are encrypted using an AES-GCM key stored next to the SQLite database. Back up and restore the database and `.connection-settings.key` together. If either is lost, stored secrets or GitHub sessions cannot be recovered. For multiple API replicas, mount the same persistent database and key (or replace the local key file with a shared secret manager before scaling replicas). The current SQLite profile is a single-writer local deployment, not a horizontally scaled service.
-
-Runtime settings are scoped to the signed-in account, as are GitHub installations, selected repositories, and incidents. Kubernetes namespace and permissions come from the deployment: this dashboard does not accept arbitrary kubeconfigs or grant cluster access. The connected profile's observer can read workload metadata in the `online-boutique` namespace and read the Online Boutique Argo CD Application; it cannot read secrets or mutate workloads.
-
-## Run the connected Kubernetes profile
-
-The connected profile runs the API and dashboard inside the real local `kind` cluster. It observes Online Boutique, Prometheus, Loki, and Argo CD. GitHub and model-provider connections are configured in the dashboard after the workloads are ready; do not place those credentials in `.env`.
-
-1. Complete the [prerequisites](#prerequisites), then run `scripts/bootstrap.ps1`.
-2. Run `scripts/lab-up.ps1` to create/reuse the kind cluster and install Online Boutique, Prometheus, Loki/Alloy, and Argo CD. For this lab, Argo CD's Application source is initialized from the repository options in `.env` when available; private source credentials belong in Argo CD's own repository secret. If no GitOps repository is configured, the dashboard can still connect and analyze, but post-merge Argo CD verification will not be available until the Application is configured.
-3. Run `scripts/k8s-connected-up.ps1`. It builds and loads the app images, applies the manifests, checks the observer permissions, and starts a loopback-only port-forward. It does not require GitHub, model, Prometheus, or Argo credentials in `.env`.
-4. Open the printed URL. Complete the first-run GitHub App setup. On a remote deployment, the operator must inject `DASHBOARD_SETUP_TOKEN` as a Kubernetes Secret before exposing the service and enter that token only on first-run setup.
-5. Sign in with GitHub, choose **Connect GitHub**, install the App on only the repositories you want to grant it access to, then select your code and GitOps repositories in the dashboard.
-6. Open **Connections & policy**, enter the model ID/key and any Prometheus, Loki, and Argo CD settings needed by your deployment, then save. The connected kind profile has in-cluster service defaults for Prometheus and Loki and Kubernetes read access for Argo CD; the model and GitHub App must still be configured.
-7. Submit an incident and choose **Analyze incident**. The backend gathers live Kubernetes, Prometheus, and Loki evidence, proposes a bounded patch, and runs policy checks. Review and approve before the app opens a PR. GitHub Actions or another CI system runs repository checks; after merge, the app checks CI, Argo CD freshness, and sustained Prometheus health.
-8. Automatic monitoring is opt-in under Connections & policy. Stop only the local UI port-forward with `scripts/k8s-connected-stop.ps1`; workloads and the persistent data volume remain in the cluster.
-
-The local kind profile uses persistent storage for both the database and its encryption key. For another PC, clone the repository, install the prerequisites, run the same bootstrap/lab/connected scripts, and enter that developer's own GitHub App or provider settings in the dashboard. To migrate an existing configured instance, move its database and matching `.connection-settings.key` together using a secure channel. Do not commit the key, database, `.env`, PEM, or provider credentials.
 
 ### Prerequisites
 
@@ -120,6 +93,48 @@ Claude models are supported through LiteLLM's `anthropic/` prefix. Sampling temp
 
 `.devcontainer/devcontainer.json` installs the dependencies and starts the lab when a codespace is created on this branch; open the forwarded port 3000. This configuration has not been exercised in Codespaces yet.
 
+## Connect the dashboard and external services
+
+The dashboard owns the day-to-day connection setup. The operator starts the app, then each developer signs in with GitHub, authorizes the GitHub App for selected repositories, and saves their model provider and runtime endpoints in **Connections & policy**. GitHub OAuth credentials and the App private key are entered once on the first-run screen before sign-in is available. Secret values are encrypted before storage, are never returned by the API, and are kept with the persistent database.
+
+### One-time GitHub App setup
+
+Create a GitHub App and request **Metadata: read**, **Contents: read/write**, **Pull requests: read/write**, **Checks: read**, and **Commit statuses: read**. The app creates a branch and PR after human approval; it never merges or writes to Kubernetes. Open the dashboard's setup screen and provide the App ID, slug, OAuth client ID/secret, downloaded private key PEM, and the dashboard's public origin. Set the GitHub App OAuth callback URL to `<dashboard-origin>/api/v1/auth/github/callback` and its setup URL to `<dashboard-origin>/api/v1/github/callback`.
+
+On a local loopback deployment, first-run setup is available from localhost without a bootstrap token. A remotely reachable deployment must set the operator-only `DASHBOARD_SETUP_TOKEN` in the API's secret store before initial setup. Remote origins must use HTTPS. The setup screen compares the browser origin with the entered public origin and validates the PEM before saving. After setup, first-run changes lock; do not expose the bootstrap token as a normal user credential.
+
+Each developer signs in, chooses **Connect GitHub**, and installs the App only on repositories they want to grant it access to. The dashboard checks which installations and repositories that signed-in user can access, then scopes API calls to the selected repository. The short-lived OAuth identity token is encrypted in the account's settings and is not returned to the browser. Use GitHub branch protection or rulesets to require CI checks and reviewer approval. Repository workflows execute tests; the dashboard reads check runs and commit statuses on the PR's current head revision and fails closed if results are missing, pending, or failing.
+
+### Per-account provider and runtime settings
+
+In **Connections & policy → Provider and runtime access**, enter:
+
+- A LiteLLM model ID and API key (and optional API base URL). The app makes a short validation request before saving. Analysis sends incident details, selected source context, and relevant telemetry to that provider.
+- Prometheus and Loki URLs reachable **from the API container/pod**, not from the developer's browser. In Kubernetes, use service DNS names. The app only queries these integrations for evidence.
+- Optional Argo CD URL, application name, and a read-only token. In the connected kind profile, the API instead uses its namespace-limited Kubernetes permission to read the Application. Never supply an Argo CD token with sync or write permissions.
+- Optional per-account Alertmanager webhook token. Send it in `X-Alertmanager-Token`; include the signed-in GitHub login in each remote alert's `dashboard_owner` label.
+
+Secrets are encrypted using an AES-GCM key stored next to the SQLite database. Back up and restore the database and `.connection-settings.key` together. If either is lost, stored secrets or GitHub sessions cannot be recovered. For multiple API replicas, mount the same persistent database and key (or replace the local key file with a shared secret manager before scaling replicas). The current SQLite profile is a single-writer local deployment, not a horizontally scaled service.
+
+A setting that has not been saved in the dashboard falls back to the matching environment variable (`LLM_MODEL`, `LLM_API_KEY`, `LLM_API_BASE`, `PROMETHEUS_URL`, `LOKI_URL`, `ARGOCD_URL`, `ARGOCD_APPLICATION`, `ARGOCD_TOKEN`, `ALERTMANAGER_WEBHOOK_TOKEN`). The simulation and connected profiles use this for their defaults. A `GITHUB_TOKEN` is honoured only when dashboard sign-in is not required (local loopback or simulation); signed-in accounts always use the GitHub App.
+
+Runtime settings are scoped to the signed-in account, as are GitHub installations, selected repositories, and incidents. Kubernetes namespace and permissions come from the deployment: this dashboard does not accept arbitrary kubeconfigs or grant cluster access. The connected profile's observer can read workload metadata in the `online-boutique` namespace and read the Online Boutique Argo CD Application; it cannot read secrets or mutate workloads.
+
+## Run the connected Kubernetes profile
+
+The connected profile runs the API and dashboard inside the real local `kind` cluster. It observes Online Boutique, Prometheus, Loki, and Argo CD. GitHub and model-provider connections are configured in the dashboard after the workloads are ready; do not place those credentials in `.env`.
+
+1. Complete the [prerequisites](#prerequisites), then run `scripts/bootstrap.ps1`.
+2. Run `scripts/lab-up.ps1` to create/reuse the kind cluster and install Online Boutique, Prometheus, Loki/Alloy, and Argo CD. For this lab, Argo CD's Application source is initialized from the repository options in `.env` when available; private source credentials belong in Argo CD's own repository secret. If no GitOps repository is configured, the dashboard can still connect and analyze, but post-merge Argo CD verification will not be available until the Application is configured.
+3. Run `scripts/k8s-connected-up.ps1`. It builds and loads the app images, applies the manifests, checks the observer permissions, and starts a loopback-only port-forward. It does not require GitHub, model, Prometheus, or Argo credentials in `.env`.
+4. Open the printed URL. Complete the first-run GitHub App setup. On a remote deployment, the operator must inject `DASHBOARD_SETUP_TOKEN` as a Kubernetes Secret before exposing the service and enter that token only on first-run setup.
+5. Sign in with GitHub, choose **Connect GitHub**, install the App on only the repositories you want to grant it access to, then select your code and GitOps repositories in the dashboard.
+6. Open **Connections & policy**, enter the model ID/key and any Prometheus, Loki, and Argo CD settings needed by your deployment, then save. The connected kind profile has in-cluster service defaults for Prometheus and Loki and Kubernetes read access for Argo CD; the model and GitHub App must still be configured.
+7. Submit an incident and choose **Analyze incident**. The backend gathers live Kubernetes, Prometheus, and Loki evidence, proposes a bounded patch, and runs policy checks. Review and approve before the app opens a PR. GitHub Actions or another CI system runs repository checks; after merge, the app checks CI, Argo CD freshness, and sustained Prometheus health.
+8. Automatic monitoring is opt-in under Connections & policy. Stop only the local UI port-forward with `scripts/k8s-connected-stop.ps1`; workloads and the persistent data volume remain in the cluster.
+
+The local kind profile uses persistent storage for both the database and its encryption key. For another PC, clone the repository, install the prerequisites, run the same bootstrap/lab/connected scripts, and enter that developer's own GitHub App or provider settings in the dashboard. To migrate an existing configured instance, move its database and matching `.connection-settings.key` together using a secure channel. Do not commit the key, database, `.env`, PEM, or provider credentials.
+
 ## Walkthrough guide and partial results
 
 - [`docs/DEMO.md`](docs/DEMO.md) — a 6–8 minute walkthrough with what to click and say, likely questions, and fallbacks.
@@ -135,18 +150,20 @@ python scripts/evaluate.py --quick          # decision matrix only
 ## Tests
 
 ```bash
-.venv/bin/pip install -r backend/requirements-dev.txt
-cd backend && ../.venv/bin/python -m pytest -q             # 140 tests, about 30 s
+.venv/bin/pip install -r backend/requirements-lock.txt -r backend/requirements-dev.txt
+cd backend && ../.venv/bin/python -m pytest -q             # 141 tests, about 1 minute
 cd frontend && npm ci && npm run typecheck && npm run build
 node frontend/e2e/smoke.mjs                                 # browser flow; needs the simulation lab running and Playwright
 ```
+
+On Windows the interpreter is `.venv\Scripts\python.exe`. The backend tests start the simulator in-process on a free port; they need no cluster, credentials or network access. Playwright is not a project dependency: install it once from `frontend/` with `npm install --no-save playwright` and `npx playwright install chromium` before running the smoke test.
 
 | Suite | What it covers |
 |---|---|
 | `tests/test_policy.py` | The policy gate: allowed changes, replica bounds/types, every non-replica field, multi-document and invalid YAML, path traversal, protected paths, credentials in patches, size limits, untrusted service names. |
 | `tests/test_manual_flow.py` | Manual mode end to end through the real API, LangGraph, LiteLLM and GitHub client: infrastructure fault to verified recovery, code fault, escalation, rejection, closed PR, idempotent PR creation, an unhealthy sample inside the window, and an infrastructure patch that masks a code fault (never verified). |
 | `tests/test_monitor.py` | Automatic mode: off by default, two-poll debounce, deduplication, one incident per service, recovery notes, automatic analysis stopping at human review, Prometheus outage, open-incident limit. |
-| `tests/test_guards.py` | State-machine guards, stale evidence, restart recovery, Alertmanager token/dedup/resolved handling, and adversarial model output (contradictory or unknown actions, invented evidence, out-of-scope patches, prompt injection, credential-shaped context, provider outage). |
+| `tests/test_guards.py` | State-machine guards, stale evidence, restart recovery, saving connection settings without echoing secrets, Alertmanager token/dedup/resolved handling, and adversarial model output (contradictory or unknown actions, invented evidence, out-of-scope patches, prompt injection, credential-shaped context, provider outage). |
 | `tests/test_github_client.py` | Branch-only pushes, resuming a half-finished attempt, refusing foreign branches and stale base revisions. |
 | `frontend/e2e/smoke.mjs` | The dashboard in a real browser: both modes, approval gating, simulated merge, verification, narrow-viewport layout. |
 
@@ -209,7 +226,7 @@ Versions for the target, monitoring, logging, Argo CD, and the kind node image a
 
 ### Run it on this machine or a fresh clone
 
-Run PowerShell 7.6 or later from the repository root. Docker Desktop must be installed and running in Linux-container mode. `kind`, `kubectl`, Helm, Python 3.11+, Node.js 24+, npm, and Git must be on `PATH`. The bootstrap script reports their versions. The portable Kubernetes sandbox uses Docker Engine plus `kind`; it does not require Helm or the separate research lab cluster.
+Run PowerShell 7.6 or later from the repository root. Docker Desktop must be installed and running in Linux-container mode. `kind`, `kubectl`, Helm, Python 3.11+, Node.js 22+ (CI uses 24), npm, and Git must be on `PATH`. The bootstrap script reports their versions. The portable Kubernetes sandbox uses Docker Engine plus `kind`; it does not require Helm or the separate research lab cluster.
 
 1. Install application dependencies and create a local-only `.env` if it does not exist:
 
@@ -273,7 +290,7 @@ Run PowerShell 7.6 or later from the repository root. Docker Desktop must be ins
 - Repository URLs can be saved from the web setup panel. Automatic monitoring polls the configured namespace every 30 seconds and requires two consecutive unhealthy readings to create a deduplicated incident. Automatic analysis is separate and optional; it still stops before human approval/PR creation.
 - Kubernetes observation uses the connected API's namespace-scoped ServiceAccount. Kubernetes RBAC grants list access to pod, Deployment, and event objects in the observed namespace and `get` access only to the named Argo CD Application. The API emits only selected status fields and event summaries, but Kubernetes list access lets that API process read whole pod/Deployment objects, including any literal values placed in their specs. Keep the observed namespace trusted and reference credentials through Secret objects; the deployment script verifies the ServiceAccount cannot read Secret objects or patch Deployments.
 - Remote dashboard use requires GitHub OAuth and can be restricted with `DASHBOARD_ALLOWED_GITHUB_USERS`; each account gets its own GitHub installation and repository settings. There is no finer viewer/approver role model yet, so every allowed account can create incidents, approve proposals, and escalate them. Local loopback development can run without sign-in and must not be exposed to an untrusted network.
-- The instance operator supplies the shared model-provider and runtime/Argo CD connections. Developers authorize their own GitHub account and select repositories through the GitHub App. This workspace does not contain live GitHub or model credentials.
+- The instance operator completes the one-time GitHub App setup and may provide environment defaults. Each signed-in developer authorizes their own GitHub account, selects repositories through the GitHub App, and saves their own model-provider and runtime/Argo CD connections. This workspace does not contain live GitHub or model credentials.
 - PR merge is never automatic. `AUTO_APPLY_ENABLED` remains false. Human approval is always required before creating a PR.
 - Infrastructure proposals have a strict deterministic one-field policy. Code proposals are constrained to configured source paths and pass through the PR/CI/reviewer path. Repository CI is the current validation gate; the independent hidden regression-test framework from the research plan is not implemented yet, so generated fixes are not independently regression-tested.
 - Sustained recovery is verified from time-series data, not a one-time check. Automated rollback execution is not enabled; rollback remains a human action.
