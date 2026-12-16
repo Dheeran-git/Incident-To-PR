@@ -52,7 +52,7 @@ kubectl 1.36.1 is one minor version behind the 1.37.0 node image, which is insid
 | mypy | 2.5.0 | not pinned (resolved by uv) |
 | pre-commit | 4.7.0 | not pinned (run with `uvx pre-commit`) |
 | gitleaks | 8.30.1 | `.pre-commit-config.yaml` |
-| prettier | 3.10.3 | `.pre-commit-config.yaml` (manual stage only, see D-123) |
+| prettier | 3.10.3 | `.pre-commit-config.yaml` and `scripts/tasks.py` |
 | astral-sh/setup-uv | v10.4.2 | `.github/workflows/ci.yml` |
 | Playwright (smoke test) | `UNVERIFIED`: installed ad hoc with `npm install --no-save playwright`, not a project dependency |
 

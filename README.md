@@ -161,7 +161,7 @@ cd frontend && npm ci && npm run typecheck && npm run build
 node frontend/e2e/smoke.mjs                                 # browser flow; needs the simulation lab running and Playwright
 ```
 
-The same checks run through the task runner on any OS: `uv run python scripts/tasks.py test`, `lint` and `typecheck`. Install the commit hooks (secret scan, ruff, mypy, eslint) once with `uvx pre-commit install`. On Windows the interpreter is `.venv\Scripts\python.exe`. The backend tests start the simulator in-process on a free port; they need no cluster, credentials or network access. Playwright is not a project dependency: install it once from `frontend/` with `npm install --no-save playwright` and `npx playwright install chromium` before running the smoke test.
+The same checks run through the task runner on any OS: `uv run python scripts/tasks.py test`, `lint` and `typecheck`. Install the commit hooks (secret scan, ruff, mypy, eslint, prettier) once with `uvx pre-commit install`. On Windows the interpreter is `.venv\Scripts\python.exe`. The backend tests start the simulator in-process on a free port; they need no cluster, credentials or network access. Playwright is not a project dependency: install it once from `frontend/` with `npm install --no-save playwright` and `npx playwright install chromium` before running the smoke test.
 
 | Suite | What it covers |
 |---|---|
