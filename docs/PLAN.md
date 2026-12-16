@@ -1,4 +1,4 @@
-# Incident-to-PR: Build Plan v2 (handoff to Claude Code)
+# Incident-to-PR: Build Plan v2.1 (handoff to Claude Code)
 
 | Field | Value |
 |---|---|
@@ -7,6 +7,7 @@
 | Supersedes | The 13-phase "research plan" in the README (sections 5 to 11) and the Phase-I slides |
 | Restores | The original scoping decisions: 14 faults, four decisions, typed infrastructure actions, baselines B0 to B3, 266 live runs, honest reporting |
 | Revised 16 Dec | Model budget: the owner has Claude API credits, so a frontier model is now the primary model (D-107, D-110) |
+| Revision 2.1 | **Section 10 is binding and overrides anything earlier in this file that conflicts with it.** It resolves the issues Claude Code raised in its first review |
 | Adds | Product hardening, a multi-application study, and a publication-grade evaluation |
 
 Legend: **[DECISION]** is locked. **[PROPOSAL]** must be validated against the real system and can change only through `docs/decision-log.md`. **[VERIFY]** is something this document has not confirmed. **[HUMAN]** is a step only a person can do.
@@ -21,7 +22,7 @@ The owner asked for everything to be finished in one day. This plan does not pre
 
 | Can be finished in one working day | Cannot be finished in one day, whatever the effort |
 |---|---|
-| M0 guardrails, M1 first real repair, M2 typed actions and policy v3, most of M3 | 266 live runs: about 40 hours of wall-clock time on one cluster (planning estimate) |
+| M0 guardrails, M1 first real repair, M2 typed actions and policy v3, most of M3 | 266 live runs: over 100 hours of wall-clock time on one cluster (see A2 in Section 10) |
 | All test tooling in Section 6 wired into CI | A measured model budget: the evaluation needs an estimated 20 to 55 million tokens per model, so cost must be measured on a few runs first |
 | Simulation results with a real model | A second and third application deployed, with their own fault suites |
 | | Hidden tests written by someone who did not write the fixes |
@@ -78,7 +79,7 @@ NEXT STEP:            <one item>
 | Simulator | `backend/simulator/main.py` | Fake Prometheus, Loki, Argo CD, GitHub and model. Three synthetic fault kinds |
 | Dashboard | `frontend/app/` | Next.js 16, React 19. Polling, no streaming |
 | Lab | `lab/`, `scripts/*.ps1` | kind, Online Boutique v0.10.7, Prometheus, Loki, Alloy, Grafana, Argo CD, read-only observer RBAC |
-| Tests | `backend/tests/` | 75 test functions; README reports 143 cases. CI runs them plus the frontend build |
+| Tests | `backend/tests/` | 77 test functions; README reports 143 cases. CI runs them plus the frontend build |
 
 **Missing against the original plan**
 
@@ -165,7 +166,7 @@ Each milestone lists tasks and a Definition of Done (DoD). Save DoD output under
 1. Bring up the lab and the connected profile. Complete first-run setup **[HUMAN for the browser steps]**.
 2. Write `scripts/reset.py`: restore the fork to the `baseline` tag by a revert commit, wait for Argo CD synced and healthy, confirm the load generator is running, confirm health for 2 minutes.
 3. Inject "replicas set to 0 for currencyservice" as a commit to the fork.
-4. Let the monitor detect it, run analysis with a real free-tier model, approve, open the PR, merge by hand, let Argo CD sync, run verification.
+4. Let the monitor detect it, run analysis with a Claude model under the provisional caps in A6, approve, open the PR, merge by hand, let Argo CD sync, run verification.
 5. Fix every defect found. Add a regression test for each.
 
 **DoD**
@@ -488,3 +489,79 @@ Prove it. For each claim, show the command, the raw output, whether each compone
 was real or simulated, and the evidence path. List what you did not verify. Then
 name three ways this could fail in a live demonstration and test one of them.
 ```
+
+---
+
+## 10. Revision 2.1: binding amendments
+
+Claude Code reviewed v2 and found real defects. Each was checked against the code at `3376e81` and confirmed. These amendments override the text above.
+
+### Infeasible items, fixed
+
+**A1. M1 fault was undetectable.** With replicas at 0, desired minus available is 0, so no signal fires. This is also a product bug.
+- M1 adds a fourth monitor signal, `scaled_to_zero`: a watched Deployment whose desired replicas is 0. Add a per-service allowlist for deployments that are meant to be at zero (empty by default). Add tests.
+- M1 then uses automatic detection as written.
+
+**A2. Run time was underestimated.** The verification window has a 15-minute floor outside simulation. Keep that floor: it is the masking measurement.
+- New planning estimate: at least 25 minutes per run, so 266 runs is over 100 hours on one cluster. M1 measures the real figure; record it.
+- Ways to fit it, in order: run on several team laptops in parallel, each with its own fork, App installation and cluster; run B0 and B1 (no model calls) unattended overnight; then the cut order in Section 8.
+
+**A3. M4 code faults needed M5's image build.** New order:
+- **M4a:** infrastructure faults F01 to F06, F14, and the benign controls.
+- **M5a:** the image build workflow in the fork (M5 task 1 only).
+- **M4b:** code faults F07 to F13, validated through the build pipeline.
+- **M5b:** the rest of M5.
+- For faults that pass through an image build, the symptom deadline and the recovery clock start when Argo CD reports the faulty revision synced, not at the commit.
+
+**A4. M2 needed Git history and richer PRs.**
+- M2 gains a first task: add read-only `GitHubClient` methods for commits touching a path, a file at a given ref, and a comparison between two refs. Contract-test them on the simulator and on GitHub.
+- `set_env` and `set_image_tag` use these to check the value appeared in one of the last 20 commits of that manifest **[PROPOSAL]**.
+- `revert_commit` moves wholly to M7. M2 only reserves its name in the policy schema. M7 extends `create_pull_request` to add and delete files, with tests.
+
+**A5. No NetworkPolicy objects exist.**
+- `set_netpol_rule` and F04 move to M4a and are done last.
+- Add per-service NetworkPolicy objects to the fork's baseline. Use upstream's own network-policy component if the fork has one **[VERIFY]**; otherwise write minimal allow rules.
+- The gate's "must be a Deployment" check becomes per action: `set_netpol_rule` accepts only `kind: NetworkPolicy`.
+- If no enforcing CNI fits in memory, descope F04 by decision-log entry and propose a replacement infrastructure fault.
+
+### Contradictions, resolved
+
+**A6. Model for M1.** Claude, per D-107. Use a cheap-tier Claude model for the first runs. Provisional caps until M1 measures real usage **[PROPOSAL, owner may change]**: 300,000 tokens per incident, 3,000,000 tokens per day. The owner also sets a spend limit on the key in the provider console if one is offered **[VERIFY]**.
+
+**A7. M3 and M4 ordering.**
+- M3's DoD keeps the healthy-run and benign-control checks, and adds one test that a deliberately failed probe opens an incident.
+- "Every fault detected" moves to the DoD of M4a and M4b.
+- Replace "99th percentile over 5 trials" with: all 5 trials within 90 seconds; report the median and the maximum.
+
+**A8. Fault injection against a protected branch.**
+- Create a separate GitHub user, the **harness account [HUMAN]**, as a collaborator on the fork.
+- Ruleset on `main`: PR required, required status checks, 1 approval required. The harness account is on the bypass list. The application's GitHub App is not, so it can never merge its own PR.
+- Faults and resets go in as PRs opened and merged by the harness account. Faults must be written to pass the fork's CI, as real shipped bugs do.
+- Fix PRs are opened by the App and approved and merged by the harness account.
+- `setup-fork.py --pin` force-pushes once, before the ruleset is switched on. Never after.
+
+**A9. Harness approval in the dashboard.** Approval sits behind a browser session, which a repository token cannot create.
+- Add an evaluation mode, off by default: `EVALUATION_MODE=true` plus `EVALUATION_HARNESS_TOKEN`.
+- In that mode a bearer token authenticates as a principal named `harness` with the approver role, for the review endpoints only.
+- The API refuses to start in evaluation mode unless the target repository is on `EVALUATION_ALLOWED_REPOSITORIES`.
+- Every harness action is written to the audit trail as `harness`. The dashboard shows an `EVALUATION` badge.
+
+**A10. Decision log.** Seed it with D-101 to D-111, then add one entry per amendment here (D-112 onward).
+
+### Ambiguities, settled
+
+| Item | Ruling |
+|---|---|
+| README archive | Move README sections 1 to 10 (the old plan) to `docs/archive/research-plan-v1.md`. Keep section 11 (the command reference) and section 12 |
+| Bootstrap in CI | `tasks.py bootstrap --no-lab` skips the kind, kubectl, Helm and Docker checks. CI uses it |
+| Lint bar for M0 | Add ruff and eslint configs and reach zero errors. Add mypy config and reach zero errors in non-strict mode on `backend/app`. Record today's counts (ruff 75, mypy strict 36) as the baseline. Strict mypy is required on every new module from M2 on, and on all of `backend/app` by M13. No blanket ignores |
+| "5 per fault" | Per fault, cycling through its variants. Prompts are tuned only on variants 1 and 2. Results on variant 3 are also reported separately |
+| Licence | **[HUMAN]** All contributors must agree first. Until they do, add no licence file. This does not block M0 |
+| Memory | Docker has 8.16 GB, the minimum. M1 measures peak use with the full lab and records it in `docs/versions.md` |
+| Tool invocation | Use `uv run` everywhere. Read every `python scripts/...` in this file as `uv run python scripts/...` |
+| Test count | 77 test functions is correct |
+| This plan's commit | Push it through a PR before M0 starts |
+
+### Revised order of work
+
+M0, M1, M2, M8, M3, M4a, M5a, M4b, M7, M5b, M6, M10, M11, M13, M12, M14. M9 runs in parallel from M1.
