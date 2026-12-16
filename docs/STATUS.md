@@ -6,7 +6,7 @@ Every result so far is on the simulator: no real cluster, no real model, no real
 
 | Milestone | Status | Note |
 |---|---|---|
-| M0 Baseline and guardrails | `IMPLEMENTED_UNVERIFIED` | Verified on Windows locally. The Linux and Windows CI matrix result is pending the pull request. Prettier is not enforced (D-123). |
+| M0 Baseline and guardrails | `IMPLEMENTED_UNVERIFIED` | All three completion checks pass (see below). Not marked `VERIFIED` because prettier, a listed M0 task, is not enforced pending D-123. |
 | M1 First real repair | `NOT_STARTED` | Blocked on the owner: confirm the caps in D-117 before the API key is used, and complete PLAN Section 3. |
 | M2 to M14 | `NOT_STARTED` | |
 
@@ -25,7 +25,7 @@ Every result so far is on the simulator: no real cluster, no real model, no real
 | A commit containing a fake key is blocked | Passed | `evidence/M0/dod-fake-key-blocked.txt` |
 | The context guard refuses a wrong kube context | Passed (exit 2 is the refusal) | `evidence/M0/dod-context-guard-refuses-fake-context.txt` |
 | `bootstrap --no-lab` and `test` on Windows | Passed locally | `evidence/M0/final-bootstrap.txt`, `final-backend-tests.txt` |
-| `bootstrap --no-lab` and `test` on Linux and Windows in CI | **Pending** the pull request's CI run | |
+| `bootstrap --no-lab`, `lint`, `typecheck`, `test` and the dashboard build on Linux and Windows in CI | Passed on the second run. The first Linux run failed: ruff's `EXE001` (shebang without the executable bit) is only checked on POSIX; fixed by marking the five scripts executable in git | `evidence/M0/ci-matrix.txt` |
 | Full regression after all changes: 143 backend tests, browser smoke test | Passed | `evidence/M0/final-backend-tests.txt`, `final-smoke.txt` |
 | README sections 1 to 10 archived | Done | `docs/archive/research-plan-v1.md` |
 | `LICENSE` | Not added, by ruling (D-122) | |
