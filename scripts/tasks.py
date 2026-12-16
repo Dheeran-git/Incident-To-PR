@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND, FRONTEND = ROOT / "backend", ROOT / "frontend"
 PYTHON_VERSION = "3.11"
+RUFF = "ruff==0.17.7"  # keep in step with .pre-commit-config.yaml
 # The only clusters this project creates and may change (docs/PLAN.md, rule 0.2.9).
 PROJECT_CONTEXTS = ("kind-incident-to-pr", "kind-incident-to-pr-sandbox")
 LAB_CLUSTER = "incident-to-pr"
@@ -94,7 +95,7 @@ def test(options: argparse.Namespace) -> None:
 
 def lint(options: argparse.Namespace) -> None:
     """ruff for Python, eslint for the dashboard."""
-    run(["uv", "run", "--no-project", "--with", "ruff", "ruff", "check", "backend", "scripts", *options.extra])
+    run(["uv", "run", "--no-project", "--with", RUFF, "ruff", "check", "backend", "scripts", *options.extra])
     run(["npm", "run", "lint"], cwd=FRONTEND)
 
 
@@ -164,7 +165,6 @@ def main() -> int:
     def add(name: str, handler, *, context: bool = False) -> argparse.ArgumentParser:
         task = tasks.add_parser(name, help=handler.__doc__.split("\n")[0])
         task.set_defaults(handler=handler)
-        task.add_argument("extra", nargs=argparse.REMAINDER, help="arguments after -- are passed through")
         if context:
             task.add_argument("--context", help="Kubernetes context to check (default: the current context)")
         return task
@@ -179,6 +179,10 @@ def main() -> int:
     record.add_argument("name", help="file name without extension")
     for name, handler in (("lab-up", lab_up), ("lab-down", lab_down), ("reset", reset), ("smoke", smoke)):
         add(name, handler, context=True)
+
+    # Added last, so a task's own positional arguments are read before the pass-through ones.
+    for task in tasks.choices.values():
+        task.add_argument("extra", nargs=argparse.REMAINDER, help="arguments after -- are passed through")
 
     options = parser.parse_args()
     options.extra = [argument for argument in options.extra if argument != "--"]
