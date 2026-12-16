@@ -5,6 +5,9 @@ function Add-ProjectToolPaths {
     if ($env:ProgramFiles) { $candidates += Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin' }
     $available = @($candidates | Where-Object { Test-Path $_ })
     if ($available.Count -gt 0) { $env:Path += ';' + ($available -join ';') }
+    # Project-local tools (git-ignored) come first so the pinned versions win for this session only.
+    $projectTools = Join-Path (Split-Path -Parent $PSScriptRoot) '.tools\bin'
+    if (Test-Path $projectTools) { $env:Path = $projectTools + ';' + $env:Path }
 }
 
 function Assert-DockerEngine {

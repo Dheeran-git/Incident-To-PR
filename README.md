@@ -29,6 +29,7 @@ This remains the optional **simulation profile**. It exercises the interface and
 
 - Windows 11 with virtualization enabled and [Docker Desktop installed and running in Linux-container mode](https://docs.docker.com/desktop/setup/install/windows-install/). The install guide describes the supported WSL 2 backend and per-user install.
 - PowerShell 7.6+, Docker Engine, `kind`, and `kubectl` on `PATH`. Install `kind` using its [official quick start](https://kind.sigs.k8s.io/docs/user/quick-start) and `kubectl` using the [official Windows instructions](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/). The expected versions are listed below under **Local components**.
+- To keep the tools out of the system `PATH`, put `kind.exe` and `helm.exe` in a `.tools\bin` folder at the repository root. The scripts search it first, and `.tools/` is git-ignored. A portable PowerShell 7 unpacked anywhere (for example `.tools\pwsh`) can run the scripts with `pwsh.exe -File scripts\<name>.ps1`. Set `KUBECONFIG` to a file under the ignored `.local\` folder before running a script if you do not want `kind` to add its context to `~/.kube/config`.
 - Internet access for the initial Kubernetes node image and locked Python/npm dependencies.
 - Keep enough Docker Desktop resources available for one Kubernetes control-plane node and three application pods; 4 CPU cores and 8 GB memory are a practical starting point.
 
