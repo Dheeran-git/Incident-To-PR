@@ -155,15 +155,15 @@ def lab_down(options: argparse.Namespace) -> None:
 
 
 def reset(options: argparse.Namespace) -> None:
-    """Restore the fork to its baseline. Arrives with milestone M1."""
-    assert_kube_context(options.context)
-    raise TaskError("reset is not implemented yet: it is an M1 task (docs/PLAN.md, M1 task 2).")
+    """Restore the fork to its baseline tag, wait for Argo CD, and check health for two minutes."""
+    assert_kube_context(options.context or f"kind-{LAB_CLUSTER}")
+    run(backend_python(str(ROOT / "scripts" / "reset.py"), *options.extra))
 
 
 def smoke(options: argparse.Namespace) -> None:
-    """One real repair on the kind cluster. Arrives with milestone M1."""
-    assert_kube_context(options.context)
-    raise TaskError("smoke is not implemented yet: the first real repair is milestone M1.")
+    """One real repair on the kind lab: inject, detect, analyse, approve, merge, verify."""
+    assert_kube_context(options.context or f"kind-{LAB_CLUSTER}")
+    run(backend_python(str(ROOT / "scripts" / "smoke.py"), *options.extra))
 
 
 def main() -> int:
