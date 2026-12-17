@@ -7,6 +7,7 @@ denies the proposal. A passing result still always requires human approval.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -43,7 +44,7 @@ def load_policy(path: Path = POLICY_FILE) -> dict[str, Any]:
         complete = (rules["version"] == "v3" and type(rules["history_depth"]) is int
                     and set(actions) == set(ACTION_TYPES + RESERVED_TYPES)
                     and all(rule["tier"] in {"standard", "elevated"} and type(rule["enabled"]) is bool for rule in actions.values())
-                    and not any(actions[name]["enabled"] for name in RESERVED_TYPES)
+                    and actions["set_netpol_rule"]["enabled"] is False and type(actions["revert_commit"]["max_age_hours"]) is int
                     and type(actions["set_replicas"]["min"]) is int and type(actions["set_replicas"]["max"]) is int
                     and memory_bytes(actions["set_memory_limit"]["max"]) > 0 and cpu_millis(actions["set_cpu_limit"]["max"]) > 0
                     and all(type(actions[name]["max_factor"]) in {int, float} for name in ("set_memory_limit", "set_cpu_limit"))
@@ -210,6 +211,71 @@ def _infra_reasons(path: str, base_content: str, content: str, raw_actions: list
     return reasons
 
 
+def _safe_path(path: Any) -> bool:
+    """One canonical repository-relative spelling, so the judged path is the written path."""
+    return (isinstance(path, str) and bool(path) and path == path.strip() and not path.startswith("/")
+            and "\\" not in path and "\x00" not in path and ":" not in path
+            and not any(part in {"", ".", ".."} for part in path.split("/")))
+
+
+def _commit_age_hours(revert: dict[str, Any]) -> float | None:
+    try:
+        committed = datetime.fromisoformat(str(revert.get("date")))
+        return (datetime.now(UTC) - committed.astimezone(UTC)).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return None
+
+
+def validate_revert(patches: Any, revert: Any, allowed_paths: tuple[str, ...]) -> dict[str, Any]:
+    """Judge a proposal that undoes one whole commit.
+
+    `revert` is what the code read from Git: the commit, its date and parents, and each changed
+    file before and after. The patches must restore exactly the earlier content, on files that
+    still hold the commit's content.
+    """
+    rule = RULES["actions"]["revert_commit"]
+    if not rule["enabled"]:
+        return _deny(["revert_commit is not enabled in this policy"], requires_approval=True)
+    if not isinstance(revert, dict) or not isinstance(revert.get("files"), list) or not revert["files"]:
+        return _deny(["No commit was resolved for the rollback"], requires_approval=True)
+    if not isinstance(patches, list) or not all(isinstance(p, dict) for p in patches):
+        return _deny(["No patch was generated"], requires_approval=True)
+    reasons: list[str] = []
+    age = _commit_age_hours(revert)
+    if age is None or age < 0 or age > rule["max_age_hours"]:
+        reasons.append(f"The commit is not within the last {rule['max_age_hours']} hours")
+    if len(revert.get("parents") or []) != 1:
+        reasons.append("Only a commit with exactly one parent can be reverted")
+    if len(revert["files"]) > settings.max_patch_files:
+        reasons.append(f"The commit changes too many files (limit {settings.max_patch_files})")
+    by_path = {p.get("path"): p for p in patches}
+    if len(by_path) != len(patches) or set(by_path) != {f.get("path") for f in revert["files"] if isinstance(f, dict)}:
+        reasons.append("The patch does not cover exactly the files the commit changed")
+    for file in revert["files"]:
+        path = file.get("path") if isinstance(file, dict) else None
+        if not isinstance(path, str) or not _safe_path(path):
+            reasons.append(f"Unsafe path: {path!r}")
+            continue
+        patch = by_path.get(path, {})
+        if _protected(path):
+            reasons.append(f"Protected path is forbidden: {path}")
+        if not _within(path, allowed_paths):
+            reasons.append(f"The commit touches a path outside the allowlist: {path}")
+        if file.get("status") != "modified" or not isinstance(file.get("before"), str) or not isinstance(file.get("after"), str):
+            reasons.append(f"Only commits that modify existing files can be reverted: {path}")
+        elif patch.get("base_content") != file["after"]:
+            reasons.append(f"The file changed after the commit; a revert would discard later work: {path}")
+        elif patch.get("content") != file["before"] or not patch.get("sha"):
+            reasons.append(f"The patch does not restore the content from before the commit: {path}")
+        if isinstance(patch.get("content"), str) and any(pattern.search(patch["content"]) for pattern in SECRET_PATTERNS):
+            reasons.append(f"Patch appears to contain a credential or private key: {path}")
+    if reasons:
+        return _deny(reasons, requires_approval=True)
+    return {"allowed": True, "requires_approval": True, "reasons": [], "checks": [],
+            "rule_version": RULE_VERSION, "approval_tier": rule["tier"], "patch_files": sorted(by_path),
+            "reverted_commit": revert.get("sha")}
+
+
 def _action_path(raw: Any) -> Any:
     return raw.get("path") if isinstance(raw, dict) else None
 
@@ -225,7 +291,7 @@ def validate_proposal(decision: dict[str, Any], patches: list[dict[str, str]], s
     if action == "ESCALATE_HUMAN":
         return _deny(["Decision requires human escalation"], requires_approval=True)
     if action == "ROLLBACK":
-        return _deny(["Rollback is a human-operated action in this phase"], requires_approval=True)
+        return _deny(["A rollback is judged by validate_revert, from the commit read out of Git"], requires_approval=True)
     actions = actions if isinstance(actions, list) else []
     reserved = sorted({raw["type"] for raw in actions if isinstance(raw, dict) and raw.get("type") in RESERVED_TYPES})
     if reserved:
