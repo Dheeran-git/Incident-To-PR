@@ -12,6 +12,8 @@ actions:
     enabled: true
     min: 1
     max: 10
+  # A limit may rise to max_factor times its current value, or to a value it held in the manifest's
+  # recent Git history (so a fault that set it far too low can be undone), and never above max.
   set_memory_limit:
     tier: standard
     enabled: true

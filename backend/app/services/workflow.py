@@ -575,8 +575,8 @@ def _apply_actions(raw_actions: Any, sources: dict[str, dict[str, str]]) -> tupl
 
 
 async def _manifest_history(repository: str, base_branch: str, actions: list[dict[str, Any]]) -> dict[str, list[str]]:
-    """Earlier revisions of each manifest whose action must reuse a previous value. Read-only."""
-    paths = {str(raw["path"]) for raw in actions if raw.get("type") in {"set_env", "set_image_tag"}}
+    """Earlier revisions of each manifest whose action is judged against previous values. Read-only."""
+    paths = {str(raw["path"]) for raw in actions if raw.get("type") != "set_replicas"}
     github = GitHubClient()
     return {path: await github.file_history(repository, base_branch, path, RULES["history_depth"]) for path in sorted(paths)}
 

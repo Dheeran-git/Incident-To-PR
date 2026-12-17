@@ -96,6 +96,18 @@ def test_the_absolute_ceilings_apply_even_inside_the_factor():
     assert judge([declare("set_cpu_limit", "2001m")], base=base)["allowed"] is False
 
 
+def test_a_limit_may_be_restored_to_a_value_from_history_beyond_the_factor():
+    """A fault that set the limit far too low: 2x the faulty value would never restore the service."""
+    faulty = BASE.replace("memory: 128Mi", "memory: 16Mi").replace("memory: 64Mi", "memory: 16Mi").replace("cpu: 200m", "cpu: 10m").replace("cpu: 100m", "cpu: 10m")
+    history = {PATH: [faulty, BASE, "resources: [broken", BASE.replace("memory: 128Mi", "memory: lots")]}
+    assert judge([declare("set_memory_limit", "128Mi")], base=faulty, history=history)["allowed"] is True
+    assert judge([declare("set_cpu_limit", "200m")], base=faulty, history=history)["allowed"] is True
+    assert judge([declare("set_memory_limit", "129Mi")], base=faulty, history=history)["allowed"] is False
+    assert judge([declare("set_memory_limit", "128Mi")], base=faulty, history={})["allowed"] is False
+    over = {PATH: [BASE.replace("memory: 128Mi", "memory: 8Gi")]}
+    assert judge([declare("set_memory_limit", "2Gi")], base=faulty, history=over)["allowed"] is False, "the absolute ceiling still applies"
+
+
 def test_history_values_need_the_history():
     action = declare("set_image_tag", "v0.10.6")
     assert judge([action], history={})["allowed"] is False
