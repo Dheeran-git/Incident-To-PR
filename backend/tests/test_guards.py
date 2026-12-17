@@ -332,3 +332,11 @@ def test_kubernetes_event_time_prefers_the_last_occurrence():
     assert _event_time(SimpleNamespace(last_timestamp=last, event_time=None, first_timestamp=first)) == "2026-12-17T07:31:00+00:00"
     assert _event_time(SimpleNamespace(last_timestamp=None, event_time=None, first_timestamp=first)) == "2026-12-17T07:00:00+00:00"
     assert _event_time(SimpleNamespace(last_timestamp=None, event_time=None, first_timestamp=None)) == ""
+
+
+def test_first_run_setup_is_not_demanded_when_a_local_token_already_works(api, override):
+    """On loopback the API honours GITHUB_TOKEN, so the dashboard must not insist on a GitHub App."""
+    override(app_env="development", app_public_url="http://127.0.0.1:3000", github_token="token")
+    assert api.get("/api/v1/setup/status").json()["setup_required"] is False
+    override(github_token="")
+    assert api.get("/api/v1/setup/status").json()["setup_required"] is True
