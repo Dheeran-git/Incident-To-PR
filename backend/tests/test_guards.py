@@ -340,3 +340,11 @@ def test_first_run_setup_is_not_demanded_when_a_local_token_already_works(api, o
     assert api.get("/api/v1/setup/status").json()["setup_required"] is False
     override(github_token="")
     assert api.get("/api/v1/setup/status").json()["setup_required"] is True
+
+
+def test_the_decider_is_told_that_a_human_reviews_every_proposal():
+    """Real lab, 17 Dec 2026: a clear scale-to-zero was escalated because the commit said 'maintenance'."""
+    from app.services.workflow import DECIDER_PROMPT
+
+    assert "a human reviewer must approve" in DECIDER_PROMPT
+    assert "not a reason to escalate" in DECIDER_PROMPT

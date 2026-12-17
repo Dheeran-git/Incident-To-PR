@@ -54,6 +54,8 @@ class ModelError(RuntimeError):
 FAULT_CLASSES = {"INFRA", "CODE", "AMBIGUOUS", "UNKNOWN"}
 ACTIONS = {"INFRA_FIX", "CODE_FIX", "ROLLBACK", "ESCALATE_HUMAN"}
 MIN_CONFIDENCE = 0.65
+DECIDER_PROMPT = (
+    "You are the Decider. Select exactly one action: INFRA_FIX, CODE_FIX, ROLLBACK, ESCALATE_HUMAN. INFRA_FIX proposes a pull request that edits the service's deployment manifest; use it for INFRA faults, including a manifest value that a recent commit set wrongly. CODE_FIX proposes a pull request that edits the service's source code; use it for CODE faults. ROLLBACK asks a human to revert a whole commit; use it only when no single-file fix would restore the service. Select ESCALATE_HUMAN if confidence is below 0.65, diagnosis is ambiguous/unknown, evidence conflicts, or rollback safety is not established. Every proposal is only a pull request that a human reviewer must approve before anything changes. When the cause and the restoring fix are clear, a doubt about whether the change was intended is a note for that reviewer in the rationale, not a reason to escalate. Never invent permissions. Return JSON {action, confidence, rationale, evidence_ids}.")
 
 
 def _confidence(value: Any) -> float:
@@ -335,7 +337,7 @@ async def decide(state: IncidentState) -> dict[str, Any]:
             "action": answer["action"], "guards": answer["overridden_by_guard"]})
         return {"decision": answer}
     answer = await _model_json(
-        "You are the Decider. Select exactly one action: INFRA_FIX, CODE_FIX, ROLLBACK, ESCALATE_HUMAN. INFRA_FIX proposes a pull request that edits the service's deployment manifest; use it for INFRA faults, including a manifest value that a recent commit set wrongly. CODE_FIX proposes a pull request that edits the service's source code; use it for CODE faults. ROLLBACK asks a human to revert a whole commit; use it only when no single-file fix would restore the service. Select ESCALATE_HUMAN if confidence is below 0.65, diagnosis is ambiguous/unknown, evidence conflicts, or rollback safety is not established. Never invent permissions. Return JSON {action, confidence, rationale, evidence_ids}.",
+        DECIDER_PROMPT,
         _bounded_json({"incident": {"service": incident["service"], "summary": incident["summary"]},
                        "diagnosis": diagnosis}, 20000),
         incident["id"], "decider")

@@ -84,7 +84,7 @@ class Run:
 
 def repair(run: Run, repository: str, window_minutes: int) -> dict:
     """Drive one incident from detection to its final status. Returns the incident."""
-    incident_id = run.detect(300)
+    incident_id = run.detect(600)
     run.mark("detected")
     if run.incident(incident_id)["status"] == "open":
         run.api.post(f"/api/v1/incidents/{incident_id}/analyze").raise_for_status()
@@ -116,7 +116,7 @@ def main() -> int:
     settings = env_file()
     repository, branch = settings["GITHUB_GITOPS_REPOSITORY"], settings.get("GITHUB_BASE_BRANCH", "main")
     headers = {"Authorization": f"Bearer {settings['GITHUB_TOKEN']}", "Accept": "application/vnd.github+json"}
-    with httpx.Client(base_url=options.api, timeout=60) as api:
+    with httpx.Client(base_url=options.api, timeout=60, headers={"Connection": "close"}) as api:
         configuration = api.get("/api/v1/configuration").raise_for_status().json()
         run = Run(api, options.service)
         with httpx.Client(base_url="https://api.github.com", headers=headers, timeout=30) as github:
