@@ -24,7 +24,7 @@ import time
 from datetime import UTC, datetime
 
 import httpx
-from reset import ROOT, env_file
+from reset import APPLICATION, ROOT, env_file, kubectl
 
 REVIEWER = "harness"
 FAILED = {"escalated", "policy_denied", "failed", "rejected"}
@@ -62,6 +62,18 @@ def inject(github: httpx.Client, repository: str, branch: str, fault: dict) -> s
     result = github.put(path, json={"message": f"{service}: {fault['message']}", "branch": branch,
                                     "sha": current["sha"], "content": base64.b64encode(manifest.encode()).decode()})
     return result.raise_for_status().json()["commit"]["sha"]
+
+
+def wait_until_deployed(revision: str, timeout: int = 900) -> bool:
+    """Ask Argo CD to refresh until the fault commit is synced, as a Git webhook would in a real setup."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        kubectl("-n", "argocd", "annotate", "application", APPLICATION, "argocd.argoproj.io/refresh=normal", "--overwrite")
+        time.sleep(5)
+        sync = json.loads(kubectl("-n", "argocd", "get", "application", APPLICATION, "-o", "json")).get("status", {}).get("sync", {})
+        if sync.get("revision") == revision and sync.get("status") == "Synced":
+            return True
+    return False
 
 
 class Run:
@@ -165,6 +177,9 @@ def main() -> int:
         with httpx.Client(base_url="https://api.github.com", headers=headers, timeout=30) as github:
             fault = inject(github, repository, branch, fault_spec)
         print(f"Fault commit {fault[:7]} on {repository}@{branch}", flush=True)
+        if not wait_until_deployed(fault):
+            raise SystemExit("Argo CD did not deploy the fault commit; nothing was measured")
+        run.mark("fault deployed by Argo CD")
         incident = repair(run, repository, int(configuration.get("verification_window_minutes", 15)),
                           fault_spec["report"], options.detect_timeout)
     record = {"run": options.name, "fault": options.fault, "service": fault_spec["service"], "fault_commit": fault, "started_at": run.started_at,
