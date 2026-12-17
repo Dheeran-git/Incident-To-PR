@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKEND, FRONTEND = ROOT / "backend", ROOT / "frontend"
 PYTHON_VERSION = "3.11"
 RUFF = "ruff==0.17.7"  # keep in step with .pre-commit-config.yaml
+PRETTIER = "prettier@3.10.3"  # keep in step with .pre-commit-config.yaml
+PRETTIER_FILES = "**/*.{ts,tsx,css,json,yml,yaml,mjs}"
 # The only clusters this project creates and may change (docs/PLAN.md, rule 0.2.9).
 PROJECT_CONTEXTS = ("kind-incident-to-pr", "kind-incident-to-pr-sandbox")
 LAB_CLUSTER = "incident-to-pr"
@@ -94,9 +96,10 @@ def test(options: argparse.Namespace) -> None:
 
 
 def lint(options: argparse.Namespace) -> None:
-    """ruff for Python, eslint for the dashboard."""
+    """ruff for Python, eslint for the dashboard, prettier for formatting."""
     run(["uv", "run", "--no-project", "--with", RUFF, "ruff", "check", "backend", "scripts", *options.extra])
     run(["npm", "run", "lint"], cwd=FRONTEND)
+    run(["npx", "--yes", PRETTIER, "--check", PRETTIER_FILES])
 
 
 def typecheck(options: argparse.Namespace) -> None:
