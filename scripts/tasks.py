@@ -161,9 +161,9 @@ def reset(options: argparse.Namespace) -> None:
 
 
 def smoke(options: argparse.Namespace) -> None:
-    """One real repair on the kind cluster. Arrives with milestone M1."""
-    assert_kube_context(options.context)
-    raise TaskError("smoke is not implemented yet: the first real repair is milestone M1.")
+    """One real repair on the kind lab: inject, detect, analyse, approve, merge, verify."""
+    assert_kube_context(options.context or f"kind-{LAB_CLUSTER}")
+    run(backend_python(str(ROOT / "scripts" / "smoke.py"), *options.extra))
 
 
 def main() -> int:
