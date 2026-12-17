@@ -191,3 +191,15 @@ def test_a_pod_that_cannot_pull_its_image_is_detected_while_the_old_pod_still_se
     [incident] = api.get("/api/v1/incidents").json()
     assert incident["service"] == "checkoutservice"
     assert incident["labels"]["signals"] == ["image_pull_failure"] and incident["labels"]["missing_replicas"] == 0
+
+
+def test_a_failing_user_journey_opens_an_incident_although_every_pod_is_healthy(api):
+    """A deliberately failed probe: the objective is breached while replica counts look fine."""
+    enable(api)
+    with world.lock:
+        world.slo_breaches.add("checkoutservice")
+    poll(1)
+    assert api.get("/api/v1/incidents").json() == [], "one poll is not enough: the breach must persist"
+    poll(1)
+    [incident] = api.get("/api/v1/incidents").json()
+    assert incident["service"] == "checkoutservice" and incident["labels"]["signals"] == ["slo_success_breach"]

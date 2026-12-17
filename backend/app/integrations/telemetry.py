@@ -139,8 +139,12 @@ async def prometheus_health(service: str) -> dict[str, Any]:
 async def prometheus_unhealthy_deployments() -> dict[str, Any]:
     if not prometheus_url():
         return {"configured": False, "items": [], "error": "Prometheus is not configured"}
+    from .slo import (
+        breach_queries,  # imported here: slo.py reads prometheus_url from this module
+    )
     namespace = settings.k8s_namespace.replace('"', '')
     queries = {
+        **breach_queries(),
         "replica_shortfall": (f'(kube_deployment_spec_replicas{{namespace="{namespace}"}} - '
                               f'kube_deployment_status_replicas_available{{namespace="{namespace}"}}) > 0'),
         "crash_loop": f'kube_pod_container_status_waiting_reason{{namespace="{namespace}",reason="CrashLoopBackOff"}} == 1',
@@ -188,6 +192,13 @@ async def prometheus_unhealthy_deployments() -> dict[str, Any]:
                         item["signals"].append(signal)
                     if pod not in item.setdefault("affected_pods", []):
                         item["affected_pods"].append(pod)
+        for query_name, signal in (("journey_failures", "slo_success_breach"), ("journey_slow", "slo_latency_breach")):
+            for row in responses[query_name]:
+                service = row.get("metric", {}).get("service")
+                if service in services:
+                    item = signals.setdefault(service, {"service": service, "namespace": namespace,
+                                                        "missing_replicas": 0, "signals": []})
+                    item["signals"].append(signal)
         return {"configured": True, "queries": queries, "items": list(signals.values()),
                 "services": sorted(services)}
     except Exception as exc:  # noqa: BLE001 - any telemetry read failure is reported as evidence error (fail closed)

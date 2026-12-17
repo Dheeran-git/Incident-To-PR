@@ -96,6 +96,7 @@ class World:
             self.pulls: list[dict[str, Any]] = []
             self.faults: dict[str, dict[str, Any]] = {}
             self.stuck_rollouts: set[str] = set()  # services whose new pod cannot pull its image
+            self.slo_breaches: set[str] = set()  # services whose user journey is failing
             self.pending_sync: float | None = None
             self._live: dict[str, str] | None = None
             self.synced_revision = self.branches["main"]["sha"]
@@ -227,6 +228,12 @@ def _evaluate(query: str) -> list[tuple[dict[str, str], float]]:
     if "kube_deployment_spec_replicas" in query and "kube_deployment_status_replicas_available" in query:
         return [({**base, "deployment": s}, world.desired(s) - world.available(s)) for s in selected
                 if world.desired(s) - world.available(s) > 0]
+    if "journey_" in query:
+        # The simulated prober: a breach is listed per service; a per-service query returns its count.
+        named = [s for s in SERVICES if f'service="{s}"' in query]
+        if named:
+            return [({}, 3.0 if named[0] in world.slo_breaches and "journey_failures_total" in query else 0.0)]
+        return [({"service": s}, 3.0) for s in sorted(world.slo_breaches)] if "journey_failures_total" in query else []
     if "kube_pod_container_status_waiting_reason" in query and "ImagePull" in query:
         return [({**base, "pod": world.pod(s), "container": "server", "reason": "ImagePullBackOff"}, 1)
                 for s in selected if s in world.stuck_rollouts]
