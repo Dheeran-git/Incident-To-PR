@@ -144,6 +144,8 @@ async def prometheus_unhealthy_deployments() -> dict[str, Any]:
         "replica_shortfall": (f'(kube_deployment_spec_replicas{{namespace="{namespace}"}} - '
                               f'kube_deployment_status_replicas_available{{namespace="{namespace}"}}) > 0'),
         "crash_loop": f'kube_pod_container_status_waiting_reason{{namespace="{namespace}",reason="CrashLoopBackOff"}} == 1',
+        "image_pull": (f'kube_pod_container_status_waiting_reason{{namespace="{namespace}",'
+                       'reason=~"ImagePullBackOff|ErrImagePull"} == 1'),
         "restarts": f'sum by (pod) (increase(kube_pod_container_status_restarts_total{{namespace="{namespace}"}}[5m])) > 3',
         "deployments": f'kube_deployment_spec_replicas{{namespace="{namespace}"}}',
     }
@@ -173,7 +175,7 @@ async def prometheus_unhealthy_deployments() -> dict[str, Any]:
             if wants_zero and service in services and service not in settings.scaled_to_zero_allowlist:
                 signals[service] = {"service": service, "namespace": namespace,
                                     "missing_replicas": 0, "signals": ["scaled_to_zero"]}
-        for signal_name in ("crash_loop", "restarts"):
+        for signal_name in ("crash_loop", "restarts", "image_pull"):
             for row in responses[signal_name]:
                 pod = row.get("metric", {}).get("pod", "")
                 service = next((name for name in sorted(services, key=len, reverse=True)
@@ -181,7 +183,7 @@ async def prometheus_unhealthy_deployments() -> dict[str, Any]:
                 if service:
                     item = signals.setdefault(service, {"service": service, "namespace": namespace,
                         "missing_replicas": 0, "signals": []})
-                    signal = "crash_loop" if signal_name == "crash_loop" else "repeated_container_restarts"
+                    signal = {"restarts": "repeated_container_restarts", "image_pull": "image_pull_failure"}.get(signal_name, signal_name)
                     if signal not in item["signals"]:
                         item["signals"].append(signal)
                     if pod not in item.setdefault("affected_pods", []):

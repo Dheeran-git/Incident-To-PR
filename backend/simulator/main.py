@@ -95,6 +95,7 @@ class World:
             self.branches: dict[str, dict[str, Any]] = {"main": {"files": files, "sha": main_sha}}
             self.pulls: list[dict[str, Any]] = []
             self.faults: dict[str, dict[str, Any]] = {}
+            self.stuck_rollouts: set[str] = set()  # services whose new pod cannot pull its image
             self.pending_sync: float | None = None
             self._live: dict[str, str] | None = None
             self.synced_revision = self.branches["main"]["sha"]
@@ -226,6 +227,9 @@ def _evaluate(query: str) -> list[tuple[dict[str, str], float]]:
     if "kube_deployment_spec_replicas" in query and "kube_deployment_status_replicas_available" in query:
         return [({**base, "deployment": s}, world.desired(s) - world.available(s)) for s in selected
                 if world.desired(s) - world.available(s) > 0]
+    if "kube_pod_container_status_waiting_reason" in query and "ImagePull" in query:
+        return [({**base, "pod": world.pod(s), "container": "server", "reason": "ImagePullBackOff"}, 1)
+                for s in selected if s in world.stuck_rollouts]
     if "kube_pod_container_status_waiting_reason" in query:
         return [({**base, "pod": world.pod(s), "container": "server", "reason": "CrashLoopBackOff"}, 1) for s in faulty]
     if "kube_pod_container_status_last_terminated_reason" in query:

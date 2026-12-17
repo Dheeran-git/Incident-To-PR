@@ -180,3 +180,14 @@ def test_a_deployment_allowed_to_be_at_zero_is_not_an_incident(api, override):
     scale_to_zero("currencyservice")
     poll(3)
     assert api.get("/api/v1/incidents").json() == []
+
+
+def test_a_pod_that_cannot_pull_its_image_is_detected_while_the_old_pod_still_serves(api):
+    """A bad image tag: the rollout is stuck, yet every replica count still looks healthy."""
+    enable(api)
+    with world.lock:
+        world.stuck_rollouts.add("checkoutservice")
+    poll(2)
+    [incident] = api.get("/api/v1/incidents").json()
+    assert incident["service"] == "checkoutservice"
+    assert incident["labels"]["signals"] == ["image_pull_failure"] and incident["labels"]["missing_replicas"] == 0
