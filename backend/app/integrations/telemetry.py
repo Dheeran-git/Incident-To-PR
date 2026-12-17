@@ -167,6 +167,12 @@ async def prometheus_unhealthy_deployments() -> dict[str, Any]:
                 signals[service] = {"service": service, "namespace": labels.get("namespace", namespace),
                                     "missing_replicas": float(row.get("value", [0, 0])[1]),
                                     "signals": ["deployment_replica_shortfall"]}
+        for row in responses["deployments"]:
+            service = row.get("metric", {}).get("deployment")
+            wants_zero = float(row.get("value", [0, 1])[1]) == 0
+            if wants_zero and service in services and service not in settings.scaled_to_zero_allowlist:
+                signals[service] = {"service": service, "namespace": namespace,
+                                    "missing_replicas": 0, "signals": ["scaled_to_zero"]}
         for signal_name in ("crash_loop", "restarts"):
             for row in responses[signal_name]:
                 pod = row.get("metric", {}).get("pod", "")

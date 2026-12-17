@@ -104,6 +104,7 @@ class Settings:
     argocd_verify_tls: bool = os.getenv("ARGOCD_VERIFY_TLS", "true").lower() == "true"
     require_human_approval: bool = True
     max_open_incidents: int = _int("MAX_OPEN_INCIDENTS", 20, 1)
+    scaled_to_zero_allowlist: tuple[str, ...] = _csv("SCALED_TO_ZERO_ALLOWLIST")
     evidence_max_age_seconds: int = _int("EVIDENCE_MAX_AGE_SECONDS", 1800, 60)
     auto_apply_enabled: bool = False
 

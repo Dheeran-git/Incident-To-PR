@@ -7,7 +7,7 @@ Every result so far is on the simulator: no real cluster, no real model, no real
 | Milestone | Status | Note |
 |---|---|---|
 | M0 Baseline and guardrails | `VERIFIED` | All five tasks are done and all three completion checks pass, with evidence. Caveat: `tasks.py lab-up` delegates to the PowerShell script and has not been run. |
-| M1 First real repair | `NOT_STARTED` | Blocked on the owner: confirm the caps in D-117 before the API key is used, and complete PLAN Section 3. |
+| M1 First real repair | `IN_PROGRESS` | Started 17 Dec 2026. Done on the simulator only: `scaled_to_zero` monitor signal with allowlist (A1). The API key is not used until the owner confirms the caps in D-117. |
 | M2 to M14 | `NOT_STARTED` | |
 
 ## M0 in detail

@@ -1,0 +1,73 @@
+Creating cluster "incident-to-pr" ...
+ • Ensuring node image (kindest/node:v1.37.0) 🖼️  ...
+ ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+ • Waiting ≤ 5m0s for control-plane = Ready ⏳  ...
+ ✓ Waiting ≤ 5m0s for control-plane = Ready ⏳
+ • Ready after 13s 💚
+Set kubectl context to "kind-incident-to-pr"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-incident-to-pr
+
+Thanks for using kind! 😊
+namespace/online-boutique created
+namespace/observability created
+namespace/argocd created
+deployment.apps/adservice created
+service/adservice created
+serviceaccount/adservice created
+deployment.apps/shippingservice created
+service/shippingservice created
+serviceaccount/shippingservice created
+deployment.apps/checkoutservice created
+service/checkoutservice created
+serviceaccount/checkoutservice created
+deployment.apps/currencyservice created
+service/currencyservice created
+serviceaccount/currencyservice created
+deployment.apps/emailservice created
+service/emailservice created
+serviceaccount/emailservice created
+deployment.apps/productcatalogservice created
+service/productcatalogservice created
+serviceaccount/productcatalogservice created
+deployment.apps/frontend created
+service/frontend created
+service/frontend-external created
+serviceaccount/frontend created
+deployment.apps/recommendationservice created
+service/recommendationservice created
+serviceaccount/recommendationservice created
+deployment.apps/loadgenerator created
+serviceaccount/loadgenerator created
+deployment.apps/cartservice created
+service/cartservice created
+serviceaccount/cartservice created
+deployment.apps/redis-cart created
+service/redis-cart created
+deployment.apps/paymentservice created
+service/paymentservice created
+serviceaccount/paymentservice created
+service/frontend patched
+serviceaccount/incident-to-pr-observer created
+role.rbac.authorization.k8s.io/incident-to-pr-observer created
+rolebinding.rbac.authorization.k8s.io/incident-to-pr-observer created
+role.rbac.authorization.k8s.io/incident-to-pr-argocd-status-observer created
+rolebinding.rbac.authorization.k8s.io/incident-to-pr-argocd-status-observer created
+"prometheus-community" has been added to your repositories
+"grafana" has been added to your repositories
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "grafana" chart repository
+...Successfully got an update from the "prometheus-community" chart repository
+Update Complete. ⎈Happy Helming!⎈
+Release "incident-to-pr" does not exist. Installing it now.
