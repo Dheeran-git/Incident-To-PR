@@ -82,6 +82,16 @@ class Run:
         raise SystemExit(f"The monitor opened no incident for {self.service} within {timeout} s")
 
 
+def ci_passed(repository: str, number: int) -> bool:
+    """Wait, as a maintainer would, for the pull request's checks. False when none run or one fails."""
+    checks = ["gh", "pr", "checks", str(number), "--repo", repository]
+    for _ in range(24):
+        if "no checks reported" not in subprocess.run(checks, capture_output=True, text=True, check=False).stderr:
+            return subprocess.run([*checks, "--watch", "--fail-fast"], check=False).returncode == 0
+        time.sleep(5)
+    return False
+
+
 def repair(run: Run, repository: str, window_minutes: int) -> dict:
     """Drive one incident from detection to its final status. Returns the incident."""
     incident_id = run.detect(600)
@@ -96,6 +106,10 @@ def repair(run: Run, repository: str, window_minutes: int) -> dict:
     run.api.post(f"/api/v1/incidents/{incident_id}/review", json=review).raise_for_status()
     number = run.api.post(f"/api/v1/incidents/{incident_id}/open-pr").raise_for_status().json()["pull_request"]["number"]
     run.mark(f"pull request #{number} opened by the application")
+    if not ci_passed(repository, number):
+        run.mark("the pull request's CI did not pass; not merged")
+        return run.incident(incident_id)
+    run.mark("CI passed on the pull request")
     subprocess.run(["gh", "pr", "merge", str(number), "--repo", repository, "--merge"], check=True)
     run.mark("pull request merged by the harness")
     incident = run.wait(incident_id, {"deployed_verifying"}, 600, poke="refresh")
