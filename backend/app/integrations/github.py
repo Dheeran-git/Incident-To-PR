@@ -95,6 +95,24 @@ class GitHubClient:
                             "message": str(commit.get("message", "")).split("\n", 1)[0][:200], "patch": patch[:4000]})
         return changes
 
+    async def file_history(self, repository: str, branch: str, path: str, limit: int = 20) -> list[str]:
+        """The file's content at each of the newest commits on a branch that changed it. Read-only."""
+        commits = await self._request("GET", f"/repos/{repository}/commits",
+                                      params={"sha": branch, "path": path, "per_page": limit})
+        contents = []
+        for item in commits[:limit]:
+            try:
+                contents.append((await self.get_file(repository, item["sha"], path))["content"])
+            except GitHubError as exc:
+                if exc.status != 404:
+                    raise
+        return contents
+
+    async def compare(self, repository: str, base: str, head: str) -> list[dict[str, str]]:
+        """Files that differ between two refs, each with its status. Read-only."""
+        result = await self._request("GET", f"/repos/{repository}/compare/{quote(base, safe='')}...{quote(head, safe='')}")
+        return [{"path": str(item.get("filename", "")), "status": str(item.get("status", ""))} for item in result.get("files", [])]
+
     async def get_file(self, repository: str, branch: str, path: str) -> dict[str, str]:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
             raise GitHubError("Repository must be owner/name")

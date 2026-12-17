@@ -411,9 +411,10 @@ def _commit_payload(sha: str, path: str | None = None) -> dict[str, Any]:
 def gh_list_commits(owner: str, repo: str, sha: str = "main", path: str = "", per_page: int = 30):
     """Commits reachable from a branch that changed `path`, newest first. The baseline is not a change."""
     with world.lock:
-        if not _repo_ok(owner, repo) or sha not in world.branches:
+        start = world.branches[sha]["sha"] if sha in world.branches else sha
+        if not _repo_ok(owner, repo) or start not in world.git_commits:
             return _gh_error(404, "Not Found")
-        found, current = [], world.branches[sha]["sha"]
+        found, current = [], start
         while current in world.git_commits and world.git_commits[current]["parents"] and len(found) < per_page:
             parent = world.git_commits[current]["parents"][0]
             if not path or _file_at(current, path) != _file_at(parent, path):
@@ -757,17 +758,17 @@ def _stub_decider(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _stub_engineer(payload: dict[str, Any]) -> dict[str, Any]:
-    patches = []
+    patches, actions = [], []
     for item in payload.get("files", []):
         content = item.get("content", "")
-        if payload.get("action") == "INFRA_FIX":
-            updated = re.sub(r"(?m)^(\s*replicas:\s*)(\d+)\s*$", lambda m: f"{m.group(1)}{min(10, max(3, int(m.group(2)) + 2))}", content, count=1)
-        else:
-            updated = content.replace(BUGGY_LINE, FIXED_LINES, 1)
+        replicas = re.search(r"(?m)^\s*replicas:\s*(\d+)\s*$", content)
+        if payload.get("action") == "INFRA_FIX" and replicas:
+            actions.append({"type": "set_replicas", "path": item["path"], "value": min(10, max(3, int(replicas.group(1)) + 2))})
+        updated = content.replace(BUGGY_LINE, FIXED_LINES, 1)
         if updated != content:
             patches.append({"path": item["path"], "content": updated})
     if payload.get("action") == "INFRA_FIX":
-        return {"patches": patches, "summary": "Scale the Deployment to 3 replicas so load is spread and a single OOM kill no longer removes all capacity.",
+        return {"actions": actions, "summary": "Scale the Deployment to 3 replicas so load is spread and a single OOM kill no longer removes all capacity.",
                 "rollback_plan": "Revert this pull request to restore the previous replica count."}
     return {"patches": patches, "summary": "Guard firstItem against an empty slice so requests without items no longer panic.",
             "rollback_plan": "Revert this pull request; the previous image will crash-loop again on empty requests."}

@@ -83,7 +83,7 @@ from .services.incident_ops import (
     wait_for_background_analyses,
 )
 from .services.monitor import monitor_loop
-from .services.policy import MAX_REPLICAS, MIN_REPLICAS, RULE_VERSION
+from .services.policy import MAX_REPLICAS, MIN_REPLICAS, RULE_VERSION, RULES
 from .services.runtime_config import (
     SERVICE_NAME,
     active_repository_context,
@@ -650,7 +650,9 @@ async def policy_summary() -> dict[str, Any]:
             "max_patch_bytes": settings.max_patch_bytes,
             "infra_context_files": context["infra_context_files"],
             "code_context_files": context["code_context_files"],
-            "infra_change_scope": f"Deployment spec.replicas only, integer {MIN_REPLICAS}-{MAX_REPLICAS}",
+            "infra_change_scope": f"Typed actions on one Deployment: replicas {MIN_REPLICAS}-{MAX_REPLICAS}, memory and CPU limits, "
+                                  "allowlisted environment variables and image tags restored from Git history",
+            "actions": RULES["actions"],
             "evidence_max_age_seconds": settings.evidence_max_age_seconds,
             "rule_version": RULE_VERSION,
             "invariant": "The application never writes to Kubernetes and never merges pull requests."}

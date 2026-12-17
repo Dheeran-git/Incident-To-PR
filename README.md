@@ -171,6 +171,8 @@ The same checks run through the task runner on any OS: `uv run python scripts/ta
 | Suite | What it covers |
 |---|---|
 | `tests/test_policy.py` | The policy gate: allowed changes, replica bounds/types, every non-replica field, multi-document and invalid YAML, path traversal, protected paths, credentials in patches, size limits, untrusted service names. |
+| `tests/test_actions.py`, `tests/test_policy_v3.py` | Typed infrastructure actions and policy v3: each action inside and outside its bounds, the policy file loader, 47 adversarial change sets, protected paths, and a property test that the gate allows a change only when the changed fields equal the declared ones. |
+| `tests/test_github_contract.py` | The read-only Git history methods, on the simulator and (opt-in) on GitHub. |
 | `tests/test_manual_flow.py` | Manual mode end to end through the real API, LangGraph, LiteLLM and GitHub client: infrastructure fault to verified recovery, code fault, escalation, rejection, closed PR, idempotent PR creation, an unhealthy sample inside the window, and an infrastructure patch that masks a code fault (never verified). |
 | `tests/test_monitor.py` | Automatic mode: off by default, two-poll debounce, deduplication, one incident per service, recovery notes, automatic analysis stopping at human review, Prometheus outage, open-incident limit. |
 | `tests/test_guards.py` | State-machine guards, stale evidence, restart recovery, saving connection settings without echoing secrets, Alertmanager token/dedup/resolved handling, and adversarial model output (contradictory or unknown actions, invented evidence, out-of-scope patches, prompt injection, credential-shaped context, provider outage). |
