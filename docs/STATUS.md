@@ -7,7 +7,7 @@ Every result so far is on the simulator: no real cluster, no real model, no real
 | Milestone | Status | Note |
 |---|---|---|
 | M0 Baseline and guardrails | `VERIFIED` | All five tasks are done and all three completion checks pass, with evidence. Caveat: `tasks.py lab-up` delegates to the PowerShell script and has not been run. |
-| M1 First real repair | `NOT_STARTED` | Blocked on the owner: confirm the caps in D-117 before the API key is used, and complete PLAN Section 3. |
+| M1 First real repair | `IN_PROGRESS` | Started 17 Dec 2026. Simulator only: `scaled_to_zero` signal with allowlist (A1). Real lab: `lab-up.ps1` ran once and Argo CD synced from the fork; `emailservice` crash-looped (D-127, fix unverified). No real model call yet: the owner has not confirmed the caps in D-117. |
 | M2 to M14 | `NOT_STARTED` | |
 
 ## M0 in detail
