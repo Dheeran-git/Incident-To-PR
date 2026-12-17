@@ -63,3 +63,15 @@ def test_client_requires_a_token(override):
     override(github_token="")
     with pytest.raises(GitHubError, match="GITHUB_TOKEN"):
         run(GitHubClient().get_repository(REPO))
+
+
+def test_simulated_github_shows_a_file_with_line_anchors(api):
+    """The dashboard's "open file" link needs a stand-in for github.com/OWNER/REPO/blob/REF/PATH."""
+    import httpx
+
+    from .conftest import SIM
+    page = httpx.get(f"{SIM}/github/sim-lab/online-boutique/blob/main/src/cartservice/main.go", timeout=5)
+    assert page.status_code == 200 and "Simulated GitHub" in page.text
+    assert 'id="L12"' in page.text and "func firstItem" in page.text
+    missing = httpx.get(f"{SIM}/github/sim-lab/online-boutique/blob/main/src/nope.go", timeout=5)
+    assert missing.status_code == 404

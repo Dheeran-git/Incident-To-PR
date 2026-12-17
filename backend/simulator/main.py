@@ -618,6 +618,27 @@ def _diff_html(before: str, after: str) -> str:
     return "".join(rows)
 
 
+@app.get("/github/{owner}/{repo}/blob/{ref}/{path:path}", response_class=HTMLResponse)
+def gh_file_page(owner: str, repo: str, ref: str, path: str):
+    """Stand-in for a github.com file view, with one anchor per line (#L12)."""
+    with world.lock:
+        content = world.branches.get(ref, {}).get("files", {}).get(path) if _repo_ok(owner, repo) else None
+    if content is None:
+        raise HTTPException(404, "file not found")
+    rows = "".join(f'<div class="l" id="L{number}"><a href="#L{number}">{number}</a><code>{html.escape(line) or "&nbsp;"}</code></div>'
+                   for number, line in enumerate(content.split("\n"), start=1))
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(path)} · simulated GitHub</title><style>
+body{{margin:0;background:#0b0f17;color:#dbe4f0;font:15px/1.55 ui-sans-serif,system-ui,sans-serif}}main{{max-width:920px;margin:0 auto;padding:32px 20px 80px}}
+.banner{{background:#3a2a05;border:1px solid #7a5a12;color:#ffd98a;padding:10px 14px;border-radius:10px;font-size:13px}}
+h1{{font:600 16px ui-monospace,monospace;margin:22px 0 12px}}small{{color:#8496b0}}
+.file{{border:1px solid #222c3d;border-radius:10px;overflow-x:auto;font:12.5px/1.6 ui-monospace,monospace}}
+.l{{display:flex;white-space:pre}}.l a{{flex:0 0 52px;text-align:right;padding-right:14px;color:#5f7190;text-decoration:none;user-select:none}}
+.l:target{{background:#3a2a05}}.l:target a{{color:#ffd98a}}</style></head><body><main>
+<div class="banner"><b>Simulated GitHub.</b> This page stands in for a file on github.com. Nothing here is a real repository.</div>
+<h1>{html.escape(path)} <small>{REPOSITORY} @ {html.escape(ref)}</small></h1><div class="file">{rows}</div></main></body></html>"""
+
+
 @app.get("/github/{owner}/{repo}/pull/{number}", response_class=HTMLResponse)
 def gh_pull_page(owner: str, repo: str, number: int):
     with world.lock:
