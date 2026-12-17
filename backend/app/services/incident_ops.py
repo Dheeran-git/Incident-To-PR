@@ -12,6 +12,7 @@ from .workflow import (
     QuotaExhausted,
     WorkflowUnavailable,
     analyze_incident,
+    briefing,
 )
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ async def _execute(incident: dict[str, Any]) -> dict[str, Any]:
         if result.get("workflow_error"):
             policy.setdefault("reasons", []).append(result["workflow_error"])
         incident["policy"] = policy
-        if action in {"INFRA_FIX", "CODE_FIX"}:
+        if action in {"INFRA_FIX", "CODE_FIX", "ROLLBACK"}:
             incident["proposal"] = {
                 "patches": result.get("patches", []), "actions": result.get("actions", []), "summary": result.get("engineer_summary", ""),
                 "rollback_plan": result.get("rollback_plan", ""),
@@ -78,8 +79,9 @@ async def _execute(incident: dict[str, Any]) -> dict[str, Any]:
                 "base_branch": result.get("base_branch") or ""}
         else:
             incident["proposal"] = None
-        if action in {"ESCALATE_HUMAN", "ROLLBACK"}:
+        if action == "ESCALATE_HUMAN" or (action == "ROLLBACK" and not policy.get("allowed")):
             incident["status"] = "escalated"
+            incident["briefing"] = briefing(incident, incident["diagnosis"] or {}, decision, list(policy.get("reasons") or []))
         elif policy.get("allowed"):
             # Human approval is unconditional in this phase, whatever the policy result says.
             incident["status"] = "awaiting_review"

@@ -399,12 +399,13 @@ def _commit_payload(sha: str, path: str | None = None) -> dict[str, Any]:
     parent = commit["parents"][0] if commit["parents"] else None
     after = world.git_trees.get(commit["tree"], {})
     before = world.git_trees.get(world.git_commits[parent]["tree"], {}) if parent else {}
-    files = [{"filename": name, "status": "modified", "patch": "\n".join(difflib.unified_diff(
+    files = [{"filename": name, "status": "added" if name not in before else "removed" if name not in after else "modified", "patch": "\n".join(difflib.unified_diff(
                   before.get(name, "").splitlines(), after.get(name, "").splitlines(), lineterm=""))}
              for name in sorted(before.keys() | after.keys())
              if before.get(name) != after.get(name) and path in (None, name)]
     person = {"name": "simulated-reviewer", "date": commit.get("date", "")}
-    return {"sha": sha, "commit": {"message": commit["message"], "author": person, "committer": person}, "files": files}
+    return {"sha": sha, "commit": {"message": commit["message"], "author": person, "committer": person},
+            "parents": [{"sha": item} for item in commit["parents"]], "files": files}
 
 
 @app.get("/github/repos/{owner}/{repo}/commits")
@@ -479,7 +480,8 @@ async def gh_create_git_commit(owner: str, repo: str, request: Request):
                 or len(parents) != 1 or parents[0] not in world.git_commits):
             return _gh_error(422, "Invalid commit")
         sha = _sha(json.dumps(body, sort_keys=True, separators=(",", ":")))
-        world.git_commits[sha] = {"tree": tree_sha, "parents": parents, "message": body.get("message", "")}
+        world.git_commits[sha] = {"tree": tree_sha, "parents": parents, "message": body.get("message", ""),
+                                  "date": (body.get("committer") or {}).get("date", "")}
     return JSONResponse({"sha": sha, "tree": {"sha": tree_sha}, "parents": [{"sha": p} for p in parents]}, status_code=201)
 
 

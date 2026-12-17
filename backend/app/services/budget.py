@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import litellm
 from litellm import completion_cost
 
 from ..config import settings
@@ -21,6 +22,7 @@ from ..database import (
 )
 
 KILL_SWITCH = "kill_switch"
+litellm.suppress_debug_info = True  # an unpriced model would otherwise print a provider list on every call
 
 
 def kill_switch_on() -> bool:
