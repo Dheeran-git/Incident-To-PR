@@ -6,7 +6,7 @@ M0 was verified on the simulator. M1 results are from the real kind cluster, rea
 
 | Milestone | Status | Note |
 |---|---|---|
-| M0 Baseline and guardrails | `VERIFIED` | All five tasks are done and all three completion checks pass, with evidence. Caveat: `tasks.py lab-up` delegates to the PowerShell script and has not been run. |
+| M0 Baseline and guardrails | `VERIFIED` | All five tasks are done and all three completion checks pass, with evidence. Caveat: `tasks.py lab-up` itself has not been run; on 17 Dec 2026 `lab-up.ps1` was run directly and succeeded (`evidence/M1/lab-up.txt`). |
 | M1 First real repair | `IN_PROGRESS` | Real cluster, real Argo CD, real fork, real model. The monitor detected `currencyservice` scaled to zero 50 s after the fault commit. After three product fixes (D-130, D-131) the analysis proposes the correct one-line fix: 4 of 5 runs on `claude-haiku-5-5`, 5 of 5 on `claude-sonnet-5-5`. RBAC check passed. **Not done:** no fix PR has been approved, merged or verified yet, so the M1 completion checks are not met. Numbers: [`results/real-lab-2026-12-17.md`](../results/real-lab-2026-12-17.md). |
 | M2 to M14 | `NOT_STARTED` | |
 
