@@ -90,7 +90,7 @@ def clean_state(simulator):
     world.reset()
     database.init_db()
     with sqlite3.connect(settings.database_path) as db:
-        for table in ("audit_events", "incidents", "app_settings", "monitor_state"):
+        for table in ("audit_events", "incidents", "app_settings", "monitor_state", "model_usage"):
             db.execute(f"DELETE FROM {table}")
     yield
 

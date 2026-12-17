@@ -10,7 +10,7 @@ from typing import Any, TypedDict
 
 import litellm
 from langgraph.graph import END, StateGraph
-from litellm import acompletion
+from litellm import RateLimitError, acompletion
 
 # Providers differ in which sampling parameters they accept; drop unsupported ones instead of failing.
 litellm.drop_params = True
@@ -25,6 +25,7 @@ from ..integrations.telemetry import (
     loki_evidence,
     prometheus_evidence,
 )
+from . import budget
 from .actions import ActionError, apply_action, parse_action
 from .policy import RULE_VERSION, RULES, SECRET_PATTERNS, validate_proposal
 from .runtime_config import for_service
@@ -50,8 +51,16 @@ class WorkflowUnavailable(RuntimeError):
     """A prerequisite is missing; the incident stays open and nothing is proposed."""
 
 
+class AnalysisStopped(RuntimeError):
+    """The kill switch is on; the incident stays open and nothing is proposed."""
+
+
 class ModelError(RuntimeError):
     """The model provider failed or returned unusable output; the analysis fails closed."""
+
+
+class QuotaExhausted(RuntimeError):
+    """Every configured provider is rate limited or over quota; the incident goes to a human."""
 
 
 FAULT_CLASSES = {"INFRA", "CODE", "AMBIGUOUS", "UNKNOWN"}
@@ -150,6 +159,12 @@ async def _model_json(system: str, user: str, incident_id: str, stage: str) -> d
     llm_model, llm_api_key, llm_api_base = active_model()
     if not llm_model or not llm_api_key:
         raise WorkflowUnavailable("Model provider is not configured; incident remains open and no change is proposed")
+    if budget.kill_switch_on():
+        raise AnalysisStopped("The kill switch is on; analysis stopped and no change was proposed")
+    over_budget = budget.budget_block(incident_id)
+    if over_budget:
+        add_event(incident_id, "budget", "budget.exceeded", {"stage": stage, "reason": over_budget})
+        raise ModelError(f"{over_budget}; analysis halted and no change was proposed")
     kwargs: dict[str, Any] = {"model": llm_model, "api_key": llm_api_key,
                               "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                               "max_tokens": settings.llm_max_tokens, "timeout": settings.llm_timeout_seconds}
@@ -166,6 +181,12 @@ async def _model_json(system: str, user: str, incident_id: str, stage: str) -> d
                          settings.llm_fallback_api_base or llm_api_base))
     result = None
     for model, api_key, api_base in attempts:
+        over_quota = budget.quota_block(model)
+        if over_quota:
+            add_event(incident_id, f"model:{stage}", "llm.quota_exhausted", {"model": model, "reason": over_quota})
+            if model == attempts[-1][0]:
+                raise QuotaExhausted(f"{over_quota}; no further provider is configured")
+            continue
         kwargs["model"] = model
         kwargs.pop("temperature", None)
         temperature = _temperature_for(model)
@@ -187,10 +208,13 @@ async def _model_json(system: str, user: str, incident_id: str, stage: str) -> d
             if settings.llm_trace_enabled:
                 add_event(incident_id, f"model:{stage}", "llm.error", {"model": model, "error": type(exc).__name__})
             if model == attempts[-1][0]:
+                if isinstance(exc, RateLimitError):
+                    raise QuotaExhausted(f"{model} is rate limited by its provider; no further provider is configured") from exc
                 raise ModelError(f"Model provider request failed ({type(exc).__name__}); no change was proposed") from exc
     try:
         if result is None:
             raise ValueError("model provider returned no response")
+        budget.record(incident_id, stage, kwargs["model"], result)
         choice = result.choices[0]
         content = choice.message.content or ""
         finish = getattr(choice, "finish_reason", None)

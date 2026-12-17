@@ -71,15 +71,17 @@ from .schemas import (
     GitHubDashboardSetup,
     GitHubOAuthCredentialUpdate,
     IncidentCreate,
+    KillSwitchUpdate,
     MonitorConfigUpdate,
     RepositoryConfigUpdate,
     ReviewRequest,
     SessionModelUpdate,
 )
-from .services import monitor, workflow
+from .services import budget, monitor, workflow
 from .services.incident_ops import (
     ANALYZABLE_STATUSES,
     start_analysis,
+    stop_all_analyses,
     wait_for_background_analyses,
 )
 from .services.monitor import monitor_loop
@@ -638,6 +640,22 @@ async def configure_monitoring(payload: MonitorConfigUpdate) -> dict[str, Any]:
     return auto_monitor_config()
 
 
+@app.get("/api/v1/operations")
+async def operations() -> dict[str, Any]:
+    """Model usage against the caps, and the state of the kill switch."""
+    return budget.summary()
+
+
+@app.put("/api/v1/operations/kill-switch")
+async def kill_switch(payload: KillSwitchUpdate, request: Request) -> dict[str, Any]:
+    """Stop (or allow again) all analysis and pull-request creation. Running analyses are cancelled."""
+    budget.set_kill_switch(payload.on)
+    stopped = stop_all_analyses() if payload.on else 0
+    actor = getattr(request.state, "github_user", None) or payload.reviewer
+    logger.warning("Kill switch turned %s by %s; %d running analyses stopped", "on" if payload.on else "off", actor, stopped)
+    return {**budget.summary(), "stopped_analyses": stopped}
+
+
 @app.get("/api/v1/policy")
 async def policy_summary() -> dict[str, Any]:
     repos = repository_config()
@@ -686,6 +704,8 @@ async def analyze(incident_id: str) -> dict[str, Any]:
         raise HTTPException(409, f"Cannot analyze incident in status {incident['status']}")
     if not all(workflow.active_model()[:2]):
         raise HTTPException(409, "Model provider is not configured: open Connections & policy and save a model and API key")
+    if budget.kill_switch_on():
+        raise HTTPException(409, "The kill switch is on: analysis is stopped until an operator turns it off")
     return start_analysis(incident)
 
 
@@ -756,6 +776,8 @@ async def open_pr(incident_id: str) -> dict[str, Any]:
     incident = _get_or_404(incident_id)
     if incident["status"] != "ready_for_pr":
         raise HTTPException(409, "Incident must pass policy and human review before creating a PR")
+    if budget.kill_switch_on():
+        raise HTTPException(409, "The kill switch is on: pull-request creation is stopped until an operator turns it off")
     if not incident.get("policy", {}).get("allowed"):
         raise HTTPException(403, "Policy denied this proposal")
     if (incident.get("review") or {}).get("decision") != "approve_pr":

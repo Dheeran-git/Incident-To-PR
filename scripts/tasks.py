@@ -3,7 +3,7 @@
 
     uv run python scripts/tasks.py <task> [options] [-- extra arguments]
 
-Tasks: bootstrap, test, lint, typecheck, sim, e2e, evidence, lab-up, lab-down, reset, smoke.
+Tasks: bootstrap, test, lint, typecheck, sim, dev, probe, e2e, evidence, lab-up, lab-down, reset, smoke.
 The PowerShell scripts keep working; this file is the entry point that also runs on Linux and macOS.
 """
 from __future__ import annotations
@@ -166,6 +166,11 @@ def smoke(options: argparse.Namespace) -> None:
     run(backend_python(str(ROOT / "scripts" / "smoke.py"), *options.extra))
 
 
+def probe(options: argparse.Namespace) -> None:
+    """Record the model provider's reported limits in docs/provider-limits.md (three tiny requests)."""
+    run(backend_python(str(ROOT / "scripts" / "probe_providers.py"), *options.extra))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     tasks = parser.add_subparsers(dest="task", required=True)
@@ -179,7 +184,7 @@ def main() -> int:
 
     add("bootstrap", bootstrap).add_argument("--no-lab", action="store_true",
                                                help="skip the Docker, kind, kubectl and Helm checks (used by CI)")
-    for name, handler in (("test", test), ("lint", lint), ("typecheck", typecheck), ("sim", sim), ("dev", dev)):
+    for name, handler in (("test", test), ("lint", lint), ("typecheck", typecheck), ("sim", sim), ("dev", dev), ("probe", probe)):
         add(name, handler)
     add("e2e", e2e).add_argument("--base", default="http://127.0.0.1:3000", help="dashboard URL of the running lab")
     record = add("evidence", evidence)
