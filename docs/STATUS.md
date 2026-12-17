@@ -8,7 +8,8 @@ M0 was verified on the simulator. M1 results are from the real kind cluster, rea
 |---|---|---|
 | M0 Baseline and guardrails | `VERIFIED` | All five tasks are done and all three completion checks pass, with evidence. Caveat: `tasks.py lab-up` itself has not been run; on 17 Dec 2026 `lab-up.ps1` was run directly and succeeded (`evidence/M1/lab-up.txt`). |
 | M1 First real repair | `IN_PROGRESS` | Real cluster, real Argo CD, real fork, real model. The monitor detected `currencyservice` scaled to zero 50 s after the fault commit. After three product fixes (D-130, D-131) the analysis proposes the correct one-line fix: 4 of 5 runs on `claude-haiku-5-5`, 5 of 5 on `claude-sonnet-5-5`. RBAC check passed. **Not done:** no fix PR has been approved, merged or verified yet, so the M1 completion checks are not met. Numbers: [`results/real-lab-2026-12-17.md`](../results/real-lab-2026-12-17.md). |
-| M2 to M14 | `NOT_STARTED` | |
+| M2 Typed actions and policy v3 | `VERIFIED` | Simulator and unit level, which is all M2 asks for. Five typed actions (`set_replicas`, `set_memory_limit`, `set_cpu_limit`, `set_env`, `set_image_tag`); the model names an action and the code edits the manifest. Gate `v3` reads `policy/policy.yaml`, re-derives the changed fields and denies anything undeclared. 100% branch coverage on `policy.py` and `actions.py`; 10,000 property-test examples without a counterexample; 67 adversarial change sets, all denied; the Git-history contract passes on the simulator and on the real fork. **Not verified:** a real model declaring typed actions (no real run since the change); mutation testing (test matrix, later). `set_netpol_rule` moves to M4a (A5) and `revert_commit` to M7 (A4); both names are reserved and refused. Evidence: `evidence/M2/`. |
+| M3 to M14 | `NOT_STARTED` | |
 
 ## M0 in detail
 

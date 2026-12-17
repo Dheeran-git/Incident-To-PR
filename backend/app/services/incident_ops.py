@@ -58,7 +58,7 @@ async def _execute(incident: dict[str, Any]) -> dict[str, Any]:
         incident["policy"] = policy
         if action in {"INFRA_FIX", "CODE_FIX"}:
             incident["proposal"] = {
-                "patches": result.get("patches", []), "summary": result.get("engineer_summary", ""),
+                "patches": result.get("patches", []), "actions": result.get("actions", []), "summary": result.get("engineer_summary", ""),
                 "rollback_plan": result.get("rollback_plan", ""),
                 "repository": result.get("repository") or "",
                 "base_branch": result.get("base_branch") or ""}
