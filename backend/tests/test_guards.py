@@ -321,3 +321,14 @@ def test_fallback_model_inherits_the_dashboard_saved_key(api, override):
     assert incident["status"] == "awaiting_review", incident.get("failure")
     events = api.get(f"/api/v1/incidents/{incident['id']}").json()["events"]
     assert any(e["event_type"] == "llm.response" and e["details"]["fallback"] for e in events)
+
+
+def test_kubernetes_event_time_prefers_the_last_occurrence():
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.integrations.telemetry import _event_time
+    first, last = datetime(2026, 12, 17, 7, 0, tzinfo=UTC), datetime(2026, 12, 17, 7, 31, tzinfo=UTC)
+    assert _event_time(SimpleNamespace(last_timestamp=last, event_time=None, first_timestamp=first)) == "2026-12-17T07:31:00+00:00"
+    assert _event_time(SimpleNamespace(last_timestamp=None, event_time=None, first_timestamp=first)) == "2026-12-17T07:00:00+00:00"
+    assert _event_time(SimpleNamespace(last_timestamp=None, event_time=None, first_timestamp=None)) == ""

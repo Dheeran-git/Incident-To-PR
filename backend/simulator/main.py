@@ -11,6 +11,7 @@ it is NOT evidence that the system diagnoses or repairs real faults.
 from __future__ import annotations
 
 import base64
+import difflib
 import hashlib
 import html
 import json
@@ -388,6 +389,47 @@ def gh_get_ref(owner: str, repo: str, ref: str):
         return {"ref": f"refs/heads/{name}", "object": {"sha": world.branches[name]["sha"], "type": "commit"}}
 
 
+def _file_at(sha: str, path: str) -> str | None:
+    return world.git_trees.get(world.git_commits[sha]["tree"], {}).get(path)
+
+
+def _commit_payload(sha: str, path: str | None = None) -> dict[str, Any]:
+    """One commit in the shape of GitHub's REST API, with a patch for each changed file."""
+    commit = world.git_commits[sha]
+    parent = commit["parents"][0] if commit["parents"] else None
+    after = world.git_trees.get(commit["tree"], {})
+    before = world.git_trees.get(world.git_commits[parent]["tree"], {}) if parent else {}
+    files = [{"filename": name, "status": "modified", "patch": "\n".join(difflib.unified_diff(
+                  before.get(name, "").splitlines(), after.get(name, "").splitlines(), lineterm=""))}
+             for name in sorted(before.keys() | after.keys())
+             if before.get(name) != after.get(name) and path in (None, name)]
+    person = {"name": "simulated-reviewer", "date": commit.get("date", "")}
+    return {"sha": sha, "commit": {"message": commit["message"], "author": person, "committer": person}, "files": files}
+
+
+@app.get("/github/repos/{owner}/{repo}/commits")
+def gh_list_commits(owner: str, repo: str, sha: str = "main", path: str = "", per_page: int = 30):
+    """Commits reachable from a branch that changed `path`, newest first. The baseline is not a change."""
+    with world.lock:
+        if not _repo_ok(owner, repo) or sha not in world.branches:
+            return _gh_error(404, "Not Found")
+        found, current = [], world.branches[sha]["sha"]
+        while current in world.git_commits and world.git_commits[current]["parents"] and len(found) < per_page:
+            parent = world.git_commits[current]["parents"][0]
+            if not path or _file_at(current, path) != _file_at(parent, path):
+                found.append(_commit_payload(current, path or None))
+            current = parent
+        return found
+
+
+@app.get("/github/repos/{owner}/{repo}/commits/{sha}")
+def gh_get_commit(owner: str, repo: str, sha: str):
+    with world.lock:
+        if not _repo_ok(owner, repo) or sha not in world.git_commits:
+            return _gh_error(404, "Not Found")
+        return _commit_payload(sha)
+
+
 @app.get("/github/repos/{owner}/{repo}/git/commits/{sha}")
 def gh_get_git_commit(owner: str, repo: str, sha: str):
     with world.lock:
@@ -581,7 +623,8 @@ def _merge(pr: dict[str, Any]) -> None:
     main["sha"] = _sha(parent_sha + str(pr["number"]))
     tree_sha = _tree_sha(main["files"])
     world.git_trees[tree_sha] = dict(main["files"])
-    world.git_commits[main["sha"]] = {"tree": tree_sha, "parents": [parent_sha], "message": f"Merge PR #{pr['number']}"}
+    world.git_commits[main["sha"]] = {"tree": tree_sha, "parents": [parent_sha], "message": f"Merge PR #{pr['number']}",
+                                      "date": _now_iso()}
     pr.update({"state": "closed", "merged_at": _now_iso()})
     world.pending_sync = time.time() + SYNC_DELAY_SECONDS
 

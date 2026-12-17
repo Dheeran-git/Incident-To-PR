@@ -75,3 +75,14 @@ def test_simulated_github_shows_a_file_with_line_anchors(api):
     assert 'id="L12"' in page.text and "func firstItem" in page.text
     missing = httpx.get(f"{SIM}/github/sim-lab/online-boutique/blob/main/src/nope.go", timeout=5)
     assert missing.status_code == 404
+
+
+def test_recent_changes_lists_the_commits_that_touched_a_file_with_their_patch(api):
+    from .conftest import sim_post
+    assert run(GitHubClient().recent_changes(REPO, "main", PATH)) == []  # the baseline is not a change
+    pr = run(GitHubClient().create_pull_request(REPO, "main", "Scale frontend", "b", patch(), "abcdef1234"))
+    sim_post(f"/sim/pulls/{pr['number']}/merge")
+    [change] = run(GitHubClient().recent_changes(REPO, "main", PATH))
+    assert change["sha"] == world.branches["main"]["sha"] and change["message"] == "Merge PR #1"
+    assert "-  replicas: 1" in change["patch"] and "+  replicas: 2" in change["patch"]
+    assert run(GitHubClient().recent_changes(REPO, "main", "deploy/online-boutique/adservice.yaml")) == []
