@@ -7,7 +7,7 @@ Every result so far is on the simulator: no real cluster, no real model, no real
 | Milestone | Status | Note |
 |---|---|---|
 | M0 Baseline and guardrails | `VERIFIED` | All five tasks are done and all three completion checks pass, with evidence. Caveat: `tasks.py lab-up` delegates to the PowerShell script and has not been run. |
-| M1 First real repair | `IN_PROGRESS` | Started 17 Dec 2026. Simulator only: `scaled_to_zero` signal with allowlist (A1). Real lab: `lab-up.ps1` ran once and Argo CD synced from the fork; `emailservice` crash-looped (D-127, fix unverified). No real model call yet: the owner has not confirmed the caps in D-117. |
+| M1 First real repair | `IN_PROGRESS` | Started 17 Dec 2026. Simulator only: `scaled_to_zero` signal with allowlist (A1). Real lab: `lab-up.ps1` ran once and Argo CD synced from the fork; `emailservice` crash-looped (D-127, fix unverified). The owner confirmed the D-117 caps on 17 Dec 2026. Real model on the simulator (`anthropic/claude-haiku-5-5`, cluster, GitHub and Argo CD simulated): a code fault on `cartservice` reached `verified` twice out of two clean attempts, about 6,900 tokens per incident (`docs/evidence/M1/sim-real-model-code-fix-timeline.json`); a capacity fault on `shippingservice` was diagnosed `AMBIGUOUS` once and escalated to a human. No real-cluster repair yet. |
 | M2 to M14 | `NOT_STARTED` | |
 
 ## M0 in detail
