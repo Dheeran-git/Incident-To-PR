@@ -125,7 +125,8 @@ def ci_passed(repository: str, number: int) -> bool:
     return False
 
 
-def repair(run: Run, repository: str, window_minutes: int, report: str, detect_timeout: int) -> dict:
+def repair(run: Run, repository: str, window_minutes: int, report: str, detect_timeout: int,
+           stop_at_review: bool = False) -> dict:
     """Drive one incident from detection to its final status. Returns the incident."""
     incident_id = run.detect(detect_timeout)
     if incident_id:
@@ -138,7 +139,7 @@ def repair(run: Run, repository: str, window_minutes: int, report: str, detect_t
         run.api.post(f"/api/v1/incidents/{incident_id}/analyze").raise_for_status()
     incident = run.wait(incident_id, {"awaiting_review"}, 300)
     run.mark(f"analysis finished: {incident['status']}")
-    if incident["status"] != "awaiting_review":
+    if incident["status"] != "awaiting_review" or stop_at_review:
         return incident
     review = {"decision": "approve_pr", "reviewer": REVIEWER, "comment": "M1 smoke run"}
     run.api.post(f"/api/v1/incidents/{incident_id}/review", json=review).raise_for_status()
@@ -164,6 +165,8 @@ def main() -> int:
     parser.add_argument("--name", default="smoke", help="evidence file name, without extension")
     parser.add_argument("--fault", choices=sorted(FAULTS), default="replicas")
     parser.add_argument("--milestone", default="M1", help="evidence folder")
+    parser.add_argument("--stop-at-review", action="store_true",
+                        help="leave the proposal waiting for a person (for a live demonstration)")
     parser.add_argument("--detect-timeout", type=int, default=600, help="seconds to wait for the monitor")
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     options = parser.parse_args()
@@ -181,7 +184,7 @@ def main() -> int:
             raise SystemExit("Argo CD did not deploy the fault commit; nothing was measured")
         run.mark("fault deployed by Argo CD")
         incident = repair(run, repository, int(configuration.get("verification_window_minutes", 15)),
-                          fault_spec["report"], options.detect_timeout)
+                          fault_spec["report"], options.detect_timeout, options.stop_at_review)
     record = {"run": options.name, "fault": options.fault, "service": fault_spec["service"], "fault_commit": fault, "started_at": run.started_at,
               "model": configuration.get("model"), "seconds_since_fault": run.marks,
               "real": {"cluster": "kind", "gitops": "Argo CD", "github": repository, "model": True},
