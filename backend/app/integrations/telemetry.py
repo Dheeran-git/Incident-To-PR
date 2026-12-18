@@ -199,8 +199,12 @@ async def prometheus_unhealthy_deployments() -> dict[str, Any]:
                     item = signals.setdefault(service, {"service": service, "namespace": namespace,
                                                         "missing_replicas": 0, "signals": []})
                     item["signals"].append(signal)
-        return {"configured": True, "queries": queries, "items": list(signals.values()),
-                "services": sorted(services)}
+        # One dead service fails every journey that passes through it. When some service shows a
+        # pod-level signal, journey-only breaches elsewhere are recorded as downstream, not opened.
+        journey_only = {name for name, item in signals.items() if all(s.startswith("slo_") for s in item["signals"])}
+        downstream = sorted(journey_only) if len(journey_only) < len(signals) else []
+        return {"configured": True, "queries": queries, "services": sorted(services), "suppressed_downstream": downstream,
+                "items": [item for name, item in signals.items() if name not in downstream]}
     except Exception as exc:  # noqa: BLE001 - any telemetry read failure is reported as evidence error (fail closed)
         return {"configured": True, "items": [], "error": f"monitor query failed: {type(exc).__name__}"}
 

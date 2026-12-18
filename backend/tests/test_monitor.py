@@ -203,3 +203,15 @@ def test_a_failing_user_journey_opens_an_incident_although_every_pod_is_healthy(
     poll(1)
     [incident] = api.get("/api/v1/incidents").json()
     assert incident["service"] == "checkoutservice" and incident["labels"]["signals"] == ["slo_success_breach"]
+
+
+def test_journey_breaches_downstream_of_a_dead_service_do_not_open_their_own_incidents(api):
+    """Real lab, 18 Dec 2026: one service scaled to zero opened six incidents, five of them collateral."""
+    enable(api)
+    scale_to_zero("currencyservice")
+    with world.lock:
+        world.slo_breaches.update({"currencyservice", "frontend", "checkoutservice"})
+    poll(2)
+    [incident] = api.get("/api/v1/incidents").json()
+    assert incident["service"] == "currencyservice"
+    assert incident["labels"]["signals"] == ["scaled_to_zero", "slo_success_breach"]
