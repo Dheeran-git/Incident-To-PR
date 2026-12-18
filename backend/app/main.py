@@ -58,6 +58,7 @@ from .integrations.github import GitHubClient, GitHubError
 from .integrations.github_app import GitHubAppError, github_app_auth
 from .integrations.github_app import installation_id as github_installation_id
 from .integrations.github_app import is_configured as github_app_configured
+from .integrations.slo import slo_window
 from .integrations.telemetry import (
     integration_status,
     prometheus_fleet,
@@ -1007,11 +1008,13 @@ async def verify_incident(incident_id: str) -> dict[str, Any]:
     short_minutes = min(5, long_minutes)
     for minutes in dict.fromkeys((short_minutes, long_minutes)):
         windows[str(minutes)] = await prometheus_health_window(incident["service"], minutes, since)
-    checks = {"argocd": argo, "prometheus": health, "prometheus_windows": windows,
+    slo = await slo_window(incident["service"], long_minutes)
+    checks = {"argocd": argo, "prometheus": health, "prometheus_windows": windows, "slo": slo,
               "checked_at": datetime.now(UTC).isoformat(), "started_at": since.isoformat()}
     incident["verification"] = checks
     if (argo.get("configured") and argo.get("synced") and argo.get("healthy") and
-            all(window.get("configured") and window.get("stable") for window in windows.values())):
+            all(window.get("configured") and window.get("stable") for window in windows.values())
+            and (not slo.get("measured") or slo.get("holds"))):
         incident["status"] = "verified"
         add_event(incident_id, "verifier", "incident.verified", checks)
     elif (datetime.now(UTC) - since).total_seconds() >= 2 * long_minutes * 60 and not health.get("healthy"):

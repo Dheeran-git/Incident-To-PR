@@ -1,16 +1,6 @@
-# property-10000-examples | commit 740bfcf | 2026-12-17T19:16:04+00:00 | Windows 11
-$ uv run python C:\Users\dheer\Incident-To-PR-1\.local\wt-m2\scripts\tasks.py test tests/test_policy_v3.py -k changed_fields_equal --hypothesis-show-statistics
-$ uv run --no-project --python 3.11 --with-requirements C:\Users\dheer\Incident-To-PR-1\.local\wt-m2\backend\requirements-lock.txt --with-requirements C:\Users\dheer\Incident-To-PR-1\.local\wt-m2\backend\requirements-dev.txt python -m pytest -q tests/test_policy_v3.py -k changed_fields_equal --hypothesis-show-statistics
+# property-10000-examples | commit 5345260 | 2026-12-17T20:23:41+00:00 | Windows 11
+$ uv run python C:\Users\dheer\Incident-To-PR-1\.local\wt-m2\scripts\tasks.py test tests/test_policy_v3.py -k changed_fields_equal
+$ uv run --no-project --python 3.11 --with-requirements C:\Users\dheer\Incident-To-PR-1\.local\wt-m2\backend\requirements-lock.txt --with-requirements C:\Users\dheer\Incident-To-PR-1\.local\wt-m2\backend\requirements-dev.txt python -m pytest -q tests/test_policy_v3.py -k changed_fields_equal
 .                                                                        [100%]
-============================ Hypothesis Statistics ============================
-tests/test_policy_v3.py::test_the_gate_allows_a_change_only_when_the_changed_fields_equal_the_declared_ones:
-
-  - during generate phase (219.67 seconds):
-    - Typical runtimes: ~ 1-36 ms, of which ~ 0-2 ms in data generation
-    - 10000 passing, 0 failing, and 934 invalid test cases
-
-  - Stopped because settings.max_examples=10000
-
-
-1 passed, 97 deselected in 221.68s (0:03:41)
+1 passed, 98 deselected in 464.06s (0:07:44)
 exit=0

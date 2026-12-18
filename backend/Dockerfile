@@ -14,6 +14,7 @@ COPY backend/simulator ./simulator
 COPY lab /app/lab
 COPY policy /app/policy
 COPY prompts /app/prompts
+COPY config /app/config
 
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /data /app/data \

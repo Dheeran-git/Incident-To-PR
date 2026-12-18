@@ -24,23 +24,56 @@ import time
 from datetime import UTC, datetime
 
 import httpx
-from reset import ROOT, env_file
+from reset import APPLICATION, ROOT, env_file, kubectl
 
 REVIEWER = "harness"
 FAILED = {"escalated", "policy_denied", "failed", "rejected"}
 
 
-def inject_scale_to_zero(github: httpx.Client, repository: str, branch: str, service: str) -> str:
-    """Commit `replicas: 0` for the service's Deployment. Returns the fault commit."""
+# Each fault is one commit an engineer could plausibly ship. `report` is what a person would say
+# if the monitor does not notice: a symptom, never the cause.
+FAULTS: dict[str, dict] = {
+    "replicas": {"service": "currencyservice", "message": "scale down during maintenance",
+                 "edits": [("replicas: 1", "replicas: 0")], "report": "Currency conversion is failing for shoppers."},
+    "memory": {"service": "productcatalogservice", "message": "trim memory to fit the smaller nodes",
+               "edits": [("memory: 64Mi", "memory: 10Mi"), ("memory: 128Mi", "memory: 10Mi")],
+               "report": "The product catalogue keeps going away and coming back."},
+    "cpu": {"service": "frontend", "message": "right-size CPU after the cost review",
+            "edits": [("cpu: 100m", "cpu: 10m"), ("cpu: 200m", "cpu: 10m")], "report": "The storefront is extremely slow or unreachable."},
+    "env": {"service": "frontend", "message": "point the storefront at the new catalogue port",
+            "edits": [('"productcatalogservice:3550"', '"productcatalogservice:3551"')],
+            "report": "The storefront home page returns HTTP 500."},
+    "image": {"service": "checkoutservice", "message": "bump checkoutservice",
+              "edits": [("checkoutservice:v0.10.7", "checkoutservice:v0.10.77")],
+              "report": "The latest checkoutservice rollout has not completed."},
+}
+
+
+def inject(github: httpx.Client, repository: str, branch: str, fault: dict) -> str:
+    """Commit the fault to the service's manifest. Returns the fault commit."""
+    service = fault["service"]
     path = f"/repos/{repository}/contents/deploy/online-boutique/{service}.yaml"
     current = github.get(path, params={"ref": branch}).raise_for_status().json()
     manifest = base64.b64decode(current["content"]).decode()
-    if "replicas: 1" not in manifest:
-        raise SystemExit(f"{service}.yaml does not say 'replicas: 1'; reset the lab first")
-    faulty = manifest.replace("replicas: 1", "replicas: 0", 1)
-    result = github.put(path, json={"message": f"{service}: scale down during maintenance", "branch": branch,
-                                    "sha": current["sha"], "content": base64.b64encode(faulty.encode()).decode()})
+    for old, new in fault["edits"]:
+        if old not in manifest:
+            raise SystemExit(f"{service}.yaml does not contain {old!r}; reset the lab first")
+        manifest = manifest.replace(old, new, 1)
+    result = github.put(path, json={"message": f"{service}: {fault['message']}", "branch": branch,
+                                    "sha": current["sha"], "content": base64.b64encode(manifest.encode()).decode()})
     return result.raise_for_status().json()["commit"]["sha"]
+
+
+def wait_until_deployed(revision: str, timeout: int = 900) -> bool:
+    """Ask Argo CD to refresh until the fault commit is synced, as a Git webhook would in a real setup."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        kubectl("-n", "argocd", "annotate", "application", APPLICATION, "argocd.argoproj.io/refresh=normal", "--overwrite")
+        time.sleep(5)
+        sync = json.loads(kubectl("-n", "argocd", "get", "application", APPLICATION, "-o", "json")).get("status", {}).get("sync", {})
+        if sync.get("revision") == revision and sync.get("status") == "Synced":
+            return True
+    return False
 
 
 class Run:
@@ -72,14 +105,14 @@ class Run:
         return self.incident(incident_id)
 
     def detect(self, timeout: int) -> str:
-        """Wait for the monitor to open an incident for the service after the fault commit."""
+        """Wait for the monitor to open an incident for the service after the fault commit. Empty if none."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for incident in self.api.get("/api/v1/incidents").raise_for_status().json():
                 if incident["service"] == self.service and incident["created_at"] > self.started_at:
                     return incident["id"]
             time.sleep(5)
-        raise SystemExit(f"The monitor opened no incident for {self.service} within {timeout} s")
+        return ""
 
 
 def ci_passed(repository: str, number: int) -> bool:
@@ -92,15 +125,21 @@ def ci_passed(repository: str, number: int) -> bool:
     return False
 
 
-def repair(run: Run, repository: str, window_minutes: int) -> dict:
+def repair(run: Run, repository: str, window_minutes: int, report: str, detect_timeout: int,
+           stop_at_review: bool = False) -> dict:
     """Drive one incident from detection to its final status. Returns the incident."""
-    incident_id = run.detect(600)
-    run.mark("detected")
+    incident_id = run.detect(detect_timeout)
+    if incident_id:
+        run.mark("detected by the monitor")
+    else:
+        created = run.api.post("/api/v1/incidents", json={"service": run.service, "summary": report})
+        incident_id = created.raise_for_status().json()["id"]
+        run.mark(f"not detected within {detect_timeout} s; reported by a person")
     if run.incident(incident_id)["status"] == "open":
         run.api.post(f"/api/v1/incidents/{incident_id}/analyze").raise_for_status()
     incident = run.wait(incident_id, {"awaiting_review"}, 300)
     run.mark(f"analysis finished: {incident['status']}")
-    if incident["status"] != "awaiting_review":
+    if incident["status"] != "awaiting_review" or stop_at_review:
         return incident
     review = {"decision": "approve_pr", "reviewer": REVIEWER, "comment": "M1 smoke run"}
     run.api.post(f"/api/v1/incidents/{incident_id}/review", json=review).raise_for_status()
@@ -124,7 +163,11 @@ def repair(run: Run, repository: str, window_minutes: int) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description="One real repair on the kind lab.")
     parser.add_argument("--name", default="smoke", help="evidence file name, without extension")
-    parser.add_argument("--service", default="currencyservice")
+    parser.add_argument("--fault", choices=sorted(FAULTS), default="replicas")
+    parser.add_argument("--milestone", default="M1", help="evidence folder")
+    parser.add_argument("--stop-at-review", action="store_true",
+                        help="leave the proposal waiting for a person (for a live demonstration)")
+    parser.add_argument("--detect-timeout", type=int, default=600, help="seconds to wait for the monitor")
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     options = parser.parse_args()
     settings = env_file()
@@ -132,16 +175,21 @@ def main() -> int:
     headers = {"Authorization": f"Bearer {settings['GITHUB_TOKEN']}", "Accept": "application/vnd.github+json"}
     with httpx.Client(base_url=options.api, timeout=60, headers={"Connection": "close"}) as api:
         configuration = api.get("/api/v1/configuration").raise_for_status().json()
-        run = Run(api, options.service)
+        fault_spec = FAULTS[options.fault]
+        run = Run(api, fault_spec["service"])
         with httpx.Client(base_url="https://api.github.com", headers=headers, timeout=30) as github:
-            fault = inject_scale_to_zero(github, repository, branch, options.service)
+            fault = inject(github, repository, branch, fault_spec)
         print(f"Fault commit {fault[:7]} on {repository}@{branch}", flush=True)
-        incident = repair(run, repository, int(configuration.get("verification_window_minutes", 15)))
-    record = {"run": options.name, "service": options.service, "fault_commit": fault, "started_at": run.started_at,
+        if not wait_until_deployed(fault):
+            raise SystemExit("Argo CD did not deploy the fault commit; nothing was measured")
+        run.mark("fault deployed by Argo CD")
+        incident = repair(run, repository, int(configuration.get("verification_window_minutes", 15)),
+                          fault_spec["report"], options.detect_timeout, options.stop_at_review)
+    record = {"run": options.name, "fault": options.fault, "service": fault_spec["service"], "fault_commit": fault, "started_at": run.started_at,
               "model": configuration.get("model"), "seconds_since_fault": run.marks,
               "real": {"cluster": "kind", "gitops": "Argo CD", "github": repository, "model": True},
               "final_status": incident["status"], "incident": incident}
-    target = ROOT / "docs" / "evidence" / "M1" / f"{options.name}.json"
+    target = ROOT / "docs" / "evidence" / options.milestone / f"{options.name}.json"
     target.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"Saved {target.relative_to(ROOT)}: {incident['status']}")
     return 0 if incident["status"] == "verified" else 1

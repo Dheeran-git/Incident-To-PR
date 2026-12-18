@@ -128,6 +128,16 @@ def _seen_before(action: Action, history: list[str]) -> set[Any]:
     return seen
 
 
+def _measured(measure: Any) -> Any:
+    """A measure that returns 0 for a quantity it cannot read, so bad history never widens a bound."""
+    def safe(quantity: Any) -> int:
+        try:
+            return int(measure(quantity))
+        except ActionError:
+            return 0
+    return safe
+
+
 def _bound_reasons(action: Action, base_doc: dict[str, Any], planned: dict[tuple[str, ...], Any],
                    history: list[str], service: str) -> list[str]:
     """Why the declared value is outside the bounds the policy file sets for its action."""
@@ -139,9 +149,11 @@ def _bound_reasons(action: Action, base_doc: dict[str, Any], planned: dict[tuple
     if action.type in {"set_memory_limit", "set_cpu_limit"}:
         measure = memory_bytes if action.type == "set_memory_limit" else cpu_millis
         new, current = measure(action.value), measure(lookup(base_doc, target))
-        ceiling = min(current * rule["max_factor"], measure(rule["max"]))
+        restorable = [amount for amount in map(_measured(measure), _seen_before(action, history)) if amount]
+        ceiling = min(max([current * rule["max_factor"], *restorable]), measure(rule["max"]))
         return [] if 0 < new <= ceiling else [
-            f"{action.type} must be above zero, at most {rule['max_factor']}x the current limit and at most {rule['max']}"]
+            (f"{action.type} must be above zero, at most {rule['max_factor']}x the current limit or a limit this "
+            f"manifest had in its last {RULES['history_depth']} revisions, and at most {rule['max']}")]
     reasons = []
     if action.type == "set_env":
         allowed = [*rule["allowed_keys"].get("*", []), *rule["allowed_keys"].get(service, [])]
