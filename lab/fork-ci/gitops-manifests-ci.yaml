@@ -1,0 +1,23 @@
+# Installed in the fork as .github/workflows/gitops-manifests-ci.yaml (decision D-145).
+# Gives every manifest pull request a CI result, which the verifier requires.
+name: gitops-manifests-ci
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/online-boutique/**"
+      - ".github/workflows/gitops-manifests-ci.yaml"
+  pull_request:
+    paths:
+      - "deploy/online-boutique/**"
+      - ".github/workflows/gitops-manifests-ci.yaml"
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render the manifests Argo CD deploys
+        run: kubectl kustomize deploy/online-boutique

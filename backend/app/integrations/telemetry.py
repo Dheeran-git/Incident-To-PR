@@ -298,7 +298,7 @@ async def prometheus_fleet() -> dict[str, Any]:
             for key, metric in (("desired", "kube_deployment_spec_replicas"),
                                 ("available", "kube_deployment_status_replicas_available")):
                 response = await http.get(f"{prometheus_url()}/api/v1/query",
-                                          params={"query": f'{metric}{{namespace="{namespace}"}}'})
+                                          params={"query": f'max by (deployment) ({metric}{{namespace="{namespace}"}})'})
                 response.raise_for_status()
                 rows[key] = response.json().get("data", {}).get("result", [])
         available = {row.get("metric", {}).get("deployment"): float(row["value"][1]) for row in rows["available"] if row.get("value")}
@@ -309,7 +309,7 @@ async def prometheus_fleet() -> dict[str, Any]:
                 continue
             desired = float(row["value"][1])
             ready = available.get(name, 0.0)
-            deployments.append({"name": name, "desired": desired, "available": ready, "healthy": ready >= desired})
+            deployments.append({"name": name, "desired": desired, "available": ready, "healthy": desired > 0 and ready >= desired})
         return {"configured": True, "checked_at": _now(), "deployments": sorted(deployments, key=lambda d: d["name"])}
     except Exception as exc:  # noqa: BLE001 - any telemetry read failure is reported as evidence error (fail closed)
         return {"configured": True, "deployments": [], "error": f"fleet query failed: {type(exc).__name__}"}

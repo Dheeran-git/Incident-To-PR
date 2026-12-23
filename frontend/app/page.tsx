@@ -147,7 +147,7 @@ export default function Home() {
     void refresh();
     const timer = window.setInterval(
       () => void refresh(),
-      analyzing ? 1500 : 5000,
+      analyzing ? 1000 : 2000,
     );
     return () => window.clearInterval(timer);
   }, [refresh, analyzing]);
