@@ -75,7 +75,7 @@ class Settings:
     # The 15-minute / 10-sample floors can only be lowered in the synthetic simulation lab.
     verification_window_minutes: int = _int("VERIFICATION_WINDOW_MINUTES", 15, 1 if SIMULATION else 15)
     verification_minimum_samples: int = _int("VERIFICATION_MINIMUM_SAMPLES", 20, 2 if SIMULATION else 10)
-    monitor_poll_seconds: int = _int("MONITOR_POLL_SECONDS", 30, 2 if SIMULATION else 15)
+    monitor_poll_seconds: int = _int("MONITOR_POLL_SECONDS", 30, 2 if SIMULATION else 5)
     loki_url: str = os.getenv("LOKI_URL", "")
     loki_query: str = os.getenv("LOKI_QUERY", '{namespace="online-boutique",pod=~"$service-.*"}')
     alertmanager_webhook_token: str = os.getenv("ALERTMANAGER_WEBHOOK_TOKEN", "")

@@ -174,6 +174,12 @@ def test_a_deployment_scaled_to_zero_is_detected(api):
     assert "scaled to zero" in incident["summary"]
 
 
+def test_fleet_overview_shows_a_deployment_scaled_to_zero_as_degraded(api):
+    scale_to_zero("currencyservice")
+    fleet = {d["name"]: d for d in api.get("/api/v1/fleet").json()["deployments"]}
+    assert fleet["currencyservice"] == {"name": "currencyservice", "desired": 0.0, "available": 0.0, "healthy": False}
+
+
 def test_a_deployment_allowed_to_be_at_zero_is_not_an_incident(api, override):
     enable(api)
     override(scaled_to_zero_allowlist=("currencyservice",))
